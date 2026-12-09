@@ -285,3 +285,24 @@ describe("Edge Cases", () => {
 		});
 	});
 });
+
+describe("OrderTree", () => {
+	it("returns the existing level from createPrice instead of adding a second one", () => {
+		const book = new OrderBook({ enableEvents: false });
+		book.processOrder({ type: "limit", side: "bid", quantity: 1, price: 100 });
+		const level = book.bids.getPriceList(100);
+		expect(book.bids.createPrice(100)).toBe(level);
+		book.cancelOrder("bid", 1);
+		expect(book.getPriceLevelCount("bid")).toBe(0);
+		expect(book.getBestBid()).toBeNull();
+	});
+
+	it("keeps tree volume exact across fractional fills", () => {
+		const book = new OrderBook({ enableEvents: false });
+		book.processOrder({ type: "limit", side: "ask", quantity: 0.1, price: 100 });
+		book.processOrder({ type: "limit", side: "ask", quantity: 0.2, price: 101 });
+		expect(book.asks.volume).toBe(0.3);
+		book.processOrder({ type: "market", side: "bid", quantity: 0.3 });
+		expect(book.asks.volume).toBe(0);
+	});
+});

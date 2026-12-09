@@ -1,4 +1,5 @@
 import type EventQueue from "../lib/EventQueue.js";
+import { roundFloat } from "../lib/Helper.js";
 import PriceLadder from "../lib/PriceLadder.js";
 import type { OrderId, OrderSide, Quote } from "../types/index.js";
 import Order from "./Order.js";
@@ -46,7 +47,10 @@ export default class OrderTree<Id extends OrderId> {
 		return this.orderMap.get(orderId);
 	}
 
+	/** The level at `price`, created if it does not exist. */
 	createPrice(price: number): OrderList<Id> {
+		const existing = this.levels.get(price);
+		if (existing !== undefined) return existing;
 		const orderList = new OrderList<Id>();
 		this.ladder.insert(price * this.dir, orderList);
 		this.levels.set(price, orderList);
@@ -74,11 +78,11 @@ export default class OrderTree<Id extends OrderId> {
 			this.removeOrder(existing);
 		}
 
-		const orderList = this.levels.get(quote.price) ?? this.createPrice(quote.price);
+		const orderList = this.createPrice(quote.price);
 		const order = new Order(quote, orderList);
 		orderList.appendOrder(order);
 		this.orderMap.set(order.orderId, order);
-		this.volume += order.quantity;
+		this.volume = roundFloat(this.volume + order.quantity);
 		this.events?.push("order:new", quote);
 		return order;
 	}
@@ -94,7 +98,7 @@ export default class OrderTree<Id extends OrderId> {
 		} else {
 			const originalQuantity = order.quantity;
 			order.updateQuantity(orderUpdate.quantity, orderUpdate.time);
-			this.volume += order.quantity - originalQuantity;
+			this.volume = roundFloat(this.volume + order.quantity - originalQuantity);
 		}
 
 		this.events?.push("order:update", orderUpdate);
@@ -102,13 +106,13 @@ export default class OrderTree<Id extends OrderId> {
 
 	/** Reduce a resting order's quantity in place (partial fill). Keeps queue position. */
 	reduceOrder(order: Order<Id>, quantity: number) {
-		this.volume -= order.quantity - quantity;
+		this.volume = roundFloat(this.volume - (order.quantity - quantity));
 		order.updateQuantity(quantity, order.time);
 	}
 
 	removeOrder(order: Order<Id>) {
 		const { orderList } = order;
-		this.volume -= order.quantity;
+		this.volume = roundFloat(this.volume - order.quantity);
 		orderList.removeOrder(order);
 		if (orderList.length === 0) {
 			this.removePrice(order.price);
