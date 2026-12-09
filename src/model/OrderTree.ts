@@ -117,14 +117,6 @@ export default class OrderTree {
 		this.events?.push("order:remove", order);
 	}
 
-	removeOrderById(orderId: string) {
-		const order = this.orderMap.get(orderId);
-		if (!order) {
-			throw new Error("Order does not exist");
-		}
-		this.removeOrder(order);
-	}
-
 	/** Best price: highest bid or lowest ask. */
 	bestPrice(): number | null {
 		const key = this.ladder.last();
@@ -139,28 +131,6 @@ export default class OrderTree {
 
 	bestPriceList(): OrderList | null {
 		return this.ladder.lastValue() ?? null;
-	}
-
-	maxPrice(): number | null {
-		return this.dir === 1 ? this.bestPrice() : this.worstPrice();
-	}
-
-	minPrice(): number | null {
-		return this.dir === 1 ? this.worstPrice() : this.bestPrice();
-	}
-
-	maxPriceList() {
-		const price = this.maxPrice();
-		return price === null ? null : (this.levels.get(price) ?? null);
-	}
-
-	minPriceList() {
-		const price = this.minPrice();
-		return price === null ? null : (this.levels.get(price) ?? null);
-	}
-
-	getPrice(price: number) {
-		return this.getPriceList(price);
 	}
 
 	/** Visit levels from best to worst price. Stops when the visitor returns true. */

@@ -49,10 +49,10 @@
 - A trade's ID is generated before the maker order is touched, so a throwing `idGenerator` leaves that level intact
 - Events nobody listens to are dropped before reaching `EventEmitter2`; listener presence is cached per event name and invalidated whenever a listener is added or removed (about 15% faster with events enabled and no listeners)
 - `getCurrentUnix` helper removed from `lib/Helper` (internal)
-- `OrderTree.depth` is now a computed getter over `priceMap.size` instead of a manually tracked field
 
 ### Removed
 
 - `sorted-btree` dependency
 - `OrderBook.setupListeners()` (trees push to the shared event queue directly)
 - Dead `numOrders` field from `OrderTree` (redundant with `length` getter)
+- `OrderTree` methods `maxPrice`, `minPrice`, `maxPriceList`, `minPriceList`, `getPrice` and `removeOrderById` (reachable through `book.bids` / `book.asks`); use `bestPrice`, `worstPrice`, `bestPriceList`, `getPriceList` and `removeOrder(getOrder(id))`
