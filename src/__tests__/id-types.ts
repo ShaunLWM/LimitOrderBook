@@ -29,3 +29,7 @@ new OrderBook({ idGenerator: () => "id" });
 numeric.cancelOrder("bid", "1");
 // @ts-expect-error a string book takes string IDs
 named.getOrder(1);
+
+numeric.processOrder({ type: "market", side: "bid", quantity: 1 });
+// @ts-expect-error a market order has no price
+numeric.processOrder({ type: "market", side: "bid", quantity: 1, price: 5 });

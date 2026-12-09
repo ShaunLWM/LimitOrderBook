@@ -96,7 +96,7 @@ export default class OrderBook<Id extends OrderId = number> extends BookView<Id>
 	 */
 	processOrder(qte: OrderQuote): OrderResult<Id> {
 		assertOrder(qte);
-		const quote: Quote<Id> = { ...qte, time: this.now(), orderId: this.generateId() };
+		const quote = { ...qte, time: this.now(), orderId: this.generateId() } as Quote<Id>;
 		let result: OrderResult<Id>;
 		try {
 			result =

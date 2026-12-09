@@ -25,9 +25,10 @@ export interface MarketQuote {
 	quantity: number;
 }
 
-export type OrderQuote = MarketQuote | LimitQuote;
+/** An order as submitted to `processOrder`. A market order has no price. */
+export type OrderQuote = LimitQuote | (Omit<MarketQuote, "price"> & { price?: never });
 
-export type Quote<Id extends OrderId = number> = OrderQuote & BaseQuote<Id>;
+export type Quote<Id extends OrderId = number> = (MarketQuote | LimitQuote) & BaseQuote<Id>;
 
 export type TransactionPartyDetail<Id extends OrderId = number> = Pick<
 	Quote<Id>,
