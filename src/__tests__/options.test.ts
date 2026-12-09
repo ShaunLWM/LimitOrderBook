@@ -78,6 +78,17 @@ describe("clock", () => {
 		expect(trades[0]?.time).toBe(3_000);
 	});
 
+	it("does not call the clock with the book as this", () => {
+		let receiver: unknown = "unset";
+		const clock = function (this: unknown) {
+			receiver = this;
+			return 1;
+		};
+		const book = new OrderBook({ enableEvents: false, clock });
+		book.processOrder({ type: "limit", side: "ask", quantity: 1, price: 1 });
+		expect(receiver).toBeUndefined();
+	});
+
 	it("defaults to Date.now", () => {
 		const before = Date.now();
 		const book = new OrderBook({ enableEvents: false });

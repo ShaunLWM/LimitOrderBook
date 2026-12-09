@@ -49,7 +49,8 @@ export default class OrderBook {
 		const maxTapeLength = options?.maxTapeLength ?? Number.POSITIVE_INFINITY;
 		assertTapeLength(maxTapeLength);
 		this.generateId = options?.idGenerator ?? createIdGenerator();
-		this.now = options?.clock ?? Date.now;
+		const clock = options?.clock;
+		this.now = clock === undefined ? Date.now : () => clock();
 		this.tape = new Denque<TransactionRecord>();
 		this.emitter = enableEvents ? new BookEmitter({ wildcard: true, delimiter: ":" }) : null;
 		this.events = enableEvents ? new EventQueue() : null;
