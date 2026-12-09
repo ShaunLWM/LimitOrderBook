@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BookEmitter } from "../lib/Emitter.js";
 import OrderBook from "../model/OrderBook.js";
 
 describe("Listener lookup cache", () => {
@@ -21,6 +22,17 @@ describe("Listener lookup cache", () => {
 		book.on("transaction:new", () => {});
 		trade();
 		expect(emit.mock.calls.map(([name]) => name)).toEqual(["transaction:new"]);
+	});
+
+	it("does not reuse the cache for a replacement emitter at the same revision", () => {
+		const replacement = new BookEmitter({ wildcard: true, delimiter: ":" });
+		const seen: unknown[] = [];
+		replacement.on("transaction:new", (t) => seen.push(t));
+		(book.emitter as BookEmitter).revision = replacement.revision;
+		trade();
+		book.emitter = replacement;
+		trade();
+		expect(seen).toHaveLength(1);
 	});
 
 	it("delivers to listeners added after events were skipped", () => {

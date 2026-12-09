@@ -16,6 +16,7 @@ export default class EventQueue {
 	private size = 0;
 	private draining = false;
 	private listened = new Map<string, boolean>();
+	private cachedFor: BookEmitter | null = null;
 	private revision = -1;
 
 	/** Slots are overwritten rather than the arrays truncated, so their backing stores are reused. */
@@ -61,12 +62,13 @@ export default class EventQueue {
 	}
 
 	/**
-	 * Whether emitting `name` would reach a listener. Cached per BookEmitter revision; other
+	 * Whether emitting `name` would reach a listener. Cached per BookEmitter and revision; other
 	 * emitters (a reassigned `book.emitter`) are always emitted to.
 	 */
 	private hasListeners(emitter: EventEmitter2, name: string): boolean {
 		if (!(emitter instanceof BookEmitter)) return true;
-		if (emitter.revision !== this.revision) {
+		if (emitter !== this.cachedFor || emitter.revision !== this.revision) {
+			this.cachedFor = emitter;
 			this.revision = emitter.revision;
 			this.listened.clear();
 		}
