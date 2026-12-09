@@ -1,25 +1,25 @@
 import type Denque from "denque";
 import type EventQueue from "../lib/EventQueue.js";
 import { roundFloat } from "../lib/Helper.js";
-import type { IdGenerator, OrderSide, Quote, TimeInForce, TransactionRecord } from "../types/index.js";
+import type { IdGenerator, OrderId, OrderSide, Quote, TimeInForce, TransactionRecord } from "../types/index.js";
 import type OrderList from "./OrderList.js";
 import type OrderTree from "./OrderTree.js";
 
 /** Book state the matcher reads on every call, so reassigning a public book field stays visible. */
-type BookState = {
-	bids: OrderTree;
-	asks: OrderTree;
-	tape: Denque<TransactionRecord>;
+type BookState<Id extends OrderId> = {
+	bids: OrderTree<Id>;
+	asks: OrderTree<Id>;
+	tape: Denque<TransactionRecord<Id>>;
 };
 
 /** Price-time priority matching against the resting book. */
-export default class Matcher {
-	private book: BookState;
-	private generateId: IdGenerator;
+export default class Matcher<Id extends OrderId> {
+	private book: BookState<Id>;
+	private generateId: IdGenerator<Id>;
 	private events: EventQueue | null;
 	private maxTapeLength: number;
 
-	constructor(book: BookState, generateId: IdGenerator, events: EventQueue | null, maxTapeLength: number) {
+	constructor(book: BookState<Id>, generateId: IdGenerator<Id>, events: EventQueue | null, maxTapeLength: number) {
 		this.book = book;
 		this.generateId = generateId;
 		this.events = events;
@@ -31,13 +31,13 @@ export default class Matcher {
 	 * and returns the quantity still unfilled.
 	 */
 	matchLevel(
-		tree: OrderTree,
-		orderList: OrderList,
+		tree: OrderTree<Id>,
+		orderList: OrderList<Id>,
 		quantity: number,
 		makerSide: OrderSide,
-		takerId: string,
+		takerId: Id,
 		now: number,
-		trades: TransactionRecord[],
+		trades: TransactionRecord<Id>[],
 	): number {
 		const { tape } = this.book;
 		const { events, maxTapeLength } = this;
@@ -66,7 +66,7 @@ export default class Matcher {
 				tree.removeOrder(head);
 			}
 
-			const trade: TransactionRecord = {
+			const trade: TransactionRecord<Id> = {
 				txId,
 				time: now,
 				price,
@@ -84,12 +84,12 @@ export default class Matcher {
 	}
 
 	/** The resting side an incoming order on `side` trades against. Callers validate `side`. */
-	private contraTree(side: OrderSide): OrderTree {
+	private contraTree(side: OrderSide): OrderTree<Id> {
 		return side === "bid" ? this.book.asks : this.book.bids;
 	}
 
-	executeMarket(quote: Quote, now: number): TransactionRecord[] {
-		const trades: TransactionRecord[] = [];
+	executeMarket(quote: Quote<Id>, now: number): TransactionRecord<Id>[] {
+		const trades: TransactionRecord<Id>[] = [];
 		const contra = this.contraTree(quote.side);
 		let remaining = quote.quantity;
 		let level = contra.bestPriceList();
@@ -100,7 +100,7 @@ export default class Matcher {
 		return trades;
 	}
 
-	private canFillCompletely(contra: OrderTree, quantity: number, price: number): boolean {
+	private canFillCompletely(contra: OrderTree<Id>, quantity: number, price: number): boolean {
 		let available = 0;
 		const isBid = contra.side === "ask";
 		contra.forEachLevelBestFirst((levelPrice, orderList) => {
@@ -116,12 +116,12 @@ export default class Matcher {
 	 * created `quote` internally, so an unmatched order can rest as-is without being copied.
 	 * A partially filled remainder gets a new ID unless `keepId` is true.
 	 */
-	executeLimit(quote: Quote, timeInForce: TimeInForce, now: number, ownsQuote = false, keepId = false) {
-		const trades: TransactionRecord[] = [];
+	executeLimit(quote: Quote<Id>, timeInForce: TimeInForce, now: number, ownsQuote = false, keepId = false) {
+		const trades: TransactionRecord<Id>[] = [];
 		const { side, price } = quote;
 		const contra = this.contraTree(side);
 		const isBid = side === "bid";
-		let orderInBook: Quote | null = null;
+		let orderInBook: Quote<Id> | null = null;
 		let remaining = quote.quantity;
 		let matched = false;
 
@@ -154,7 +154,7 @@ export default class Matcher {
 	 * side cancels the order and resubmits it as a GTC limit order under the same ID, so it
 	 * trades instead of leaving the book crossed.
 	 */
-	modify(tree: OrderTree, update: Quote): { trades: TransactionRecord[]; orderInBook: Quote | null } {
+	modify(tree: OrderTree<Id>, update: Quote<Id>): { trades: TransactionRecord<Id>[]; orderInBook: Quote<Id> | null } {
 		const order = tree.getOrder(update.orderId);
 		if (order === undefined) throw new Error("Order does not exist");
 		const best = this.contraTree(update.side).bestPrice();

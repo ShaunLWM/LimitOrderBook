@@ -1,20 +1,20 @@
 import { roundFloat } from "../lib/Helper.js";
-import type { OrderSide, OrderType, Quote } from "../types/index.js";
+import type { OrderId, OrderSide, OrderType, Quote } from "../types/index.js";
 import type OrderList from "./OrderList.js";
 
-export default class Order {
+export default class Order<Id extends OrderId> {
 	readonly type: OrderType;
-	readonly orderId: string;
+	readonly orderId: Id;
 	readonly side: OrderSide;
 	readonly price: number;
 	time: number;
 	quantity: number;
 
-	nextOrder: Order | null = null;
-	prevOrder: Order | null = null;
-	orderList: OrderList;
+	nextOrder: Order<Id> | null = null;
+	prevOrder: Order<Id> | null = null;
+	orderList: OrderList<Id>;
 
-	constructor(quote: Quote, orderList: OrderList) {
+	constructor(quote: Quote<Id>, orderList: OrderList<Id>) {
 		this.time = quote.time;
 		this.quantity = quote.quantity;
 		this.price = quote.price;

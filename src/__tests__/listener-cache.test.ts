@@ -3,7 +3,7 @@ import { BookEmitter } from "../lib/Emitter.js";
 import OrderBook from "../model/OrderBook.js";
 
 describe("Listener lookup cache", () => {
-	let book: OrderBook;
+	let book: OrderBook<string>;
 	let counter: number;
 	const trade = () => {
 		book.processOrder({ type: "limit", side: "ask", quantity: 1, price: 100 });
@@ -44,15 +44,15 @@ describe("Listener lookup cache", () => {
 	});
 
 	it.each([
-		["on", (b: OrderBook, fn: () => void) => b.emitter?.on("transaction:new", fn)],
-		["addListener", (b: OrderBook, fn: () => void) => b.emitter?.addListener("transaction:new", fn)],
-		["prependListener", (b: OrderBook, fn: () => void) => b.emitter?.prependListener("transaction:new", fn)],
-		["many", (b: OrderBook, fn: () => void) => b.emitter?.many("transaction:new", 5, fn)],
-		["once", (b: OrderBook, fn: () => void) => b.emitter?.once("transaction:new", fn)],
-		["onAny", (b: OrderBook, fn: () => void) => b.emitter?.onAny(fn)],
-		["prependAny", (b: OrderBook, fn: () => void) => b.emitter?.prependAny(fn)],
-		["wildcard *:new", (b: OrderBook, fn: () => void) => b.emitter?.on("*:new", fn)],
-		["wildcard **", (b: OrderBook, fn: () => void) => b.emitter?.on("**", fn)],
+		["on", (b: OrderBook<string>, fn: () => void) => b.emitter?.on("transaction:new", fn)],
+		["addListener", (b: OrderBook<string>, fn: () => void) => b.emitter?.addListener("transaction:new", fn)],
+		["prependListener", (b: OrderBook<string>, fn: () => void) => b.emitter?.prependListener("transaction:new", fn)],
+		["many", (b: OrderBook<string>, fn: () => void) => b.emitter?.many("transaction:new", 5, fn)],
+		["once", (b: OrderBook<string>, fn: () => void) => b.emitter?.once("transaction:new", fn)],
+		["onAny", (b: OrderBook<string>, fn: () => void) => b.emitter?.onAny(fn)],
+		["prependAny", (b: OrderBook<string>, fn: () => void) => b.emitter?.prependAny(fn)],
+		["wildcard *:new", (b: OrderBook<string>, fn: () => void) => b.emitter?.on("*:new", fn)],
+		["wildcard **", (b: OrderBook<string>, fn: () => void) => b.emitter?.on("**", fn)],
 	])("picks up listeners registered with %s", (_name, register) => {
 		trade();
 		let calls = 0;

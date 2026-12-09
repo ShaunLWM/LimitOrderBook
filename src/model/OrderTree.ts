@@ -1,29 +1,29 @@
 import type EventQueue from "../lib/EventQueue.js";
 import PriceLadder from "../lib/PriceLadder.js";
-import type { OrderSide, Quote } from "../types/index.js";
+import type { OrderId, OrderSide, Quote } from "../types/index.js";
 import Order from "./Order.js";
 import OrderList from "./OrderList.js";
 
-type LevelVisitor = (price: number, orderList: OrderList) => boolean;
+type LevelVisitor<Id extends OrderId> = (price: number, orderList: OrderList<Id>) => boolean;
 
 /**
  * One side of the book. `levels` serves O(1) price lookups on the hot path; `ladder` keeps
  * prices ordered and is only touched when a level is created or removed. Ladder keys are
  * oriented (price for bids, -price for asks) so the best price is always the ladder's last key.
  */
-export default class OrderTree {
+export default class OrderTree<Id extends OrderId> {
 	readonly side: OrderSide;
-	levels: Map<number, OrderList>;
-	orderMap: Map<string, Order>;
+	levels: Map<number, OrderList<Id>>;
+	orderMap: Map<Id, Order<Id>>;
 	volume: number;
 	events: EventQueue | null;
-	private ladder: PriceLadder<OrderList>;
+	private ladder: PriceLadder<OrderList<Id>>;
 	private dir: 1 | -1;
 
 	constructor(side: OrderSide, events: EventQueue | null = null) {
 		this.side = side;
 		this.dir = side === "bid" ? 1 : -1;
-		this.ladder = new PriceLadder<OrderList>();
+		this.ladder = new PriceLadder<OrderList<Id>>();
 		this.levels = new Map();
 		this.orderMap = new Map();
 		this.volume = 0;
@@ -38,16 +38,16 @@ export default class OrderTree {
 		return this.levels.size;
 	}
 
-	getPriceList(price: number): OrderList | null {
+	getPriceList(price: number): OrderList<Id> | null {
 		return this.levels.get(price) ?? null;
 	}
 
-	getOrder(orderId: string) {
+	getOrder(orderId: Id) {
 		return this.orderMap.get(orderId);
 	}
 
-	createPrice(price: number): OrderList {
-		const orderList = new OrderList();
+	createPrice(price: number): OrderList<Id> {
+		const orderList = new OrderList<Id>();
 		this.ladder.insert(price * this.dir, orderList);
 		this.levels.set(price, orderList);
 		this.events?.push("price:new", { price });
@@ -64,11 +64,11 @@ export default class OrderTree {
 		return this.levels.has(price);
 	}
 
-	orderExists(order: Quote | string) {
-		return this.orderMap.has(typeof order === "string" ? order : order.orderId);
+	orderExists(orderId: Id) {
+		return this.orderMap.has(orderId);
 	}
 
-	insertOrder(quote: Quote): Order {
+	insertOrder(quote: Quote<Id>): Order<Id> {
 		const existing = this.orderMap.get(quote.orderId);
 		if (existing !== undefined) {
 			this.removeOrder(existing);
@@ -83,7 +83,7 @@ export default class OrderTree {
 		return order;
 	}
 
-	updateOrder(orderUpdate: Quote) {
+	updateOrder(orderUpdate: Quote<Id>) {
 		const order = this.orderMap.get(orderUpdate.orderId);
 		if (!order) {
 			throw new Error("Order does not exist");
@@ -101,12 +101,12 @@ export default class OrderTree {
 	}
 
 	/** Reduce a resting order's quantity in place (partial fill). Keeps queue position. */
-	reduceOrder(order: Order, quantity: number) {
+	reduceOrder(order: Order<Id>, quantity: number) {
 		this.volume -= order.quantity - quantity;
 		order.updateQuantity(quantity, order.time);
 	}
 
-	removeOrder(order: Order) {
+	removeOrder(order: Order<Id>) {
 		const { orderList } = order;
 		this.volume -= order.quantity;
 		orderList.removeOrder(order);
@@ -129,20 +129,20 @@ export default class OrderTree {
 		return key === null ? null : key * this.dir;
 	}
 
-	bestPriceList(): OrderList | null {
+	bestPriceList(): OrderList<Id> | null {
 		return this.ladder.lastValue() ?? null;
 	}
 
 	/** Visit levels from best to worst price. Stops when the visitor returns true. */
-	forEachLevelBestFirst(visit: LevelVisitor) {
+	forEachLevelBestFirst(visit: LevelVisitor<Id>) {
 		const dir = this.dir;
 		this.ladder.forEachDescending((key, orderList) => visit(key * dir, orderList));
 	}
 
 	/** Visit levels in ascending price order. Stops when the visitor returns true. */
-	forEachLevelAscending(visit: LevelVisitor) {
+	forEachLevelAscending(visit: LevelVisitor<Id>) {
 		const dir = this.dir;
-		const walk = (key: number, orderList: OrderList) => visit(key * dir, orderList);
+		const walk = (key: number, orderList: OrderList<Id>) => visit(key * dir, orderList);
 		if (dir === 1) this.ladder.forEachAscending(walk);
 		else this.ladder.forEachDescending(walk);
 	}

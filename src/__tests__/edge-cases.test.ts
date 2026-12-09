@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import OrderBook from "../model/OrderBook.js";
 
 describe("Edge Cases", () => {
-	let book: OrderBook;
+	let book: OrderBook<string>;
 	let counter: number;
 
 	beforeEach(() => {
@@ -193,7 +193,7 @@ describe("Edge Cases", () => {
 
 	describe("Event emission", () => {
 		it("should emit events when enabled", () => {
-			const eventBook = new OrderBook({
+			const eventBook = new OrderBook<string>({
 				enableEvents: true,
 				idGenerator: () => String(++counter),
 			});
@@ -208,7 +208,7 @@ describe("Edge Cases", () => {
 		});
 
 		it("should emit transaction:new on trade", () => {
-			const eventBook = new OrderBook({
+			const eventBook = new OrderBook<string>({
 				enableEvents: true,
 				idGenerator: () => String(++counter),
 			});
@@ -223,7 +223,7 @@ describe("Edge Cases", () => {
 		});
 
 		it("should not throw with events disabled", () => {
-			const noEventBook = new OrderBook({
+			const noEventBook = new OrderBook<string>({
 				enableEvents: false,
 				idGenerator: () => String(++counter),
 			});
@@ -235,7 +235,7 @@ describe("Edge Cases", () => {
 		});
 
 		it("should not call listeners when events disabled", () => {
-			const noEventBook = new OrderBook({
+			const noEventBook = new OrderBook<string>({
 				enableEvents: false,
 				idGenerator: () => String(++counter),
 			});

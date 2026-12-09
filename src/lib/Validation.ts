@@ -67,3 +67,21 @@ export const assertTapeLength = (maxTapeLength: number) => {
 export const assertDepthLevels = (levels: number) => {
 	if (!isCount(levels)) throw new Error("levels must be a non-negative integer");
 };
+
+export type IdType = "string" | "number";
+
+/** The type a book locks its IDs to, taken from the first ID it issues or accepts. */
+export const idTypeOf = (orderId: unknown): IdType => {
+	const type = typeof orderId;
+	switch (type) {
+		case "string":
+		case "number":
+			return type;
+		default:
+			throw new Error("orderId must be a string or a number");
+	}
+};
+
+export const assertIdType = (orderId: unknown, idType: IdType) => {
+	if (idTypeOf(orderId) !== idType) throw new Error(`orderId must be a ${idType}`);
+};

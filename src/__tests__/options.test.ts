@@ -6,17 +6,17 @@ describe("ID generation", () => {
 	it("numbers each book independently", () => {
 		const a = new OrderBook();
 		const b = new OrderBook();
-		expect(a.processOrder({ type: "limit", side: "bid", quantity: 1, price: 1 }).orderInBook?.orderId).toBe("1");
-		expect(b.processOrder({ type: "limit", side: "bid", quantity: 1, price: 1 }).orderInBook?.orderId).toBe("1");
-		expect(a.processOrder({ type: "limit", side: "bid", quantity: 1, price: 2 }).orderInBook?.orderId).toBe("2");
+		expect(a.processOrder({ type: "limit", side: "bid", quantity: 1, price: 1 }).orderInBook?.orderId).toBe(1);
+		expect(b.processOrder({ type: "limit", side: "bid", quantity: 1, price: 1 }).orderInBook?.orderId).toBe(1);
+		expect(a.processOrder({ type: "limit", side: "bid", quantity: 1, price: 2 }).orderInBook?.orderId).toBe(2);
 	});
 
 	it("continues from a seed", () => {
 		const next = createIdGenerator(41);
-		expect(next()).toBe("42");
-		expect(next()).toBe("43");
+		expect(next()).toBe(42);
+		expect(next()).toBe(43);
 		const book = new OrderBook({ idGenerator: createIdGenerator(100) });
-		expect(book.processOrder({ type: "limit", side: "ask", quantity: 1, price: 1 }).orderInBook?.orderId).toBe("101");
+		expect(book.processOrder({ type: "limit", side: "ask", quantity: 1, price: 1 }).orderInBook?.orderId).toBe(101);
 	});
 
 	it.each([-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])("rejects seed %s", (seed) => {
@@ -42,7 +42,7 @@ describe("maxTapeLength", () => {
 		const book = new OrderBook({ enableEvents: false, maxTapeLength: 3 });
 		fill(book, 10);
 		expect(book.tape.length).toBe(3);
-		expect(book.tape.toArray().map((t) => t.party2.orderId)).toEqual(["23", "26", "29"]);
+		expect(book.tape.toArray().map((t) => t.party2.orderId)).toEqual([23, 26, 29]);
 	});
 
 	it("records nothing with a cap of 0 but still returns trades", () => {
@@ -70,8 +70,8 @@ describe("clock", () => {
 		expect(orderInBook?.time).toBe(1_000);
 
 		now = 2_000;
-		book.modifyOrder("1", { type: "limit", side: "ask", quantity: 3, price: 100, orderId: "1", time: 0 });
-		expect(book.getOrder("1")?.time).toBe(2_000);
+		book.modifyOrder(1, { type: "limit", side: "ask", quantity: 3, price: 100, orderId: 1, time: 0 });
+		expect(book.getOrder(1)?.time).toBe(2_000);
 
 		now = 3_000;
 		const { trades } = book.processOrder({ type: "market", side: "bid", quantity: 1 });

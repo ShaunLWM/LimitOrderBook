@@ -1,13 +1,13 @@
 import type { IdGenerator } from "../types/index.js";
 
 /**
- * Monotonic string IDs starting after `start`. Pass the highest ID already issued (for example
+ * Monotonic numeric IDs starting after `start`. Pass the highest ID already issued (for example
  * after restoring a book) to continue numbering without collisions.
  */
 export const createIdGenerator = (start = 0): IdGenerator => {
 	if (!Number.isSafeInteger(start) || start < 0) throw new Error("start must be a non-negative safe integer");
 	let last = start;
-	return () => String(++last);
+	return () => ++last;
 };
 
 const ROUND_DIGITS = 10;

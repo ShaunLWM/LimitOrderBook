@@ -60,7 +60,7 @@ book.getVolumeAtPrice("bid", 100.50);
 ```typescript
 const book = new OrderBook({
   enableEvents: false,    // disable events for max performance (default: true)
-  idGenerator: () => myCustomId(), // custom ID generator (default: per-book monotonic counter)
+  idGenerator: createIdGenerator(1_000), // ID source (default: per-book counter 1, 2, 3, ...)
   maxTapeLength: 10_000,  // keep only the most recent trades on book.tape (default: unbounded)
   clock: () => simTime,   // timestamp source in ms for orders and trades (default: Date.now)
 });
@@ -72,15 +72,17 @@ When `true` (default), the order book emits events via EventEmitter2. Set to `fa
 
 ### `idGenerator`
 
-By default, order and transaction IDs come from a monotonic counter owned by each book (`"1"`, `"2"`, `"3"`, ...). Provide a custom function to use UUIDs, snowflake IDs, or any other scheme:
+By default, order and transaction IDs are numbers from a counter owned by each book (`1`, `2`, `3`, ...). Provide a custom function to use UUIDs, snowflake IDs, or any other scheme. A book's IDs are all numbers or all strings; a string generator needs the type argument, since inferring it from the function would narrow it to a literal type:
 
 ```typescript
 import { randomUUID } from "node:crypto";
 
-const book = new OrderBook({
+const book = new OrderBook<string>({
   idGenerator: () => randomUUID(),
 });
 ```
+
+The book locks to the type of the first ID it issues or accepts. An ID of the other type (`cancelOrder("bid", "1")` on a numeric book, or a generator that switches type) throws `orderId must be a number` / `orderId must be a string` instead of silently matching nothing.
 
 `createIdGenerator(start)` returns the default counter starting after `start`, so a restored book can continue numbering without collisions:
 
@@ -155,6 +157,7 @@ import type {
   OrderBook,
   OrderBookOptions,
   IdGenerator,
+  OrderId,
   OrderQuote,
   Quote,
   LimitQuote,
@@ -167,6 +170,8 @@ import type {
   SimpleBookRecord,
 } from "lob.js";
 ```
+
+`OrderBook`, `Quote`, `TransactionRecord`, `TransactionPartyDetail`, `IdGenerator` and `OrderBookOptions` take the ID type as a parameter, defaulting to `number`.
 
 ## Performance
 

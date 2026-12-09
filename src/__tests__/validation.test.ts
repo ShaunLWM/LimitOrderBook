@@ -3,7 +3,7 @@ import OrderBook from "../model/OrderBook.js";
 import type { OrderQuote, Quote } from "../types/index.js";
 
 describe("Input validation", () => {
-	let book: OrderBook;
+	let book: OrderBook<string>;
 	let idCalls: number;
 
 	beforeEach(() => {
@@ -84,8 +84,8 @@ describe("Input validation", () => {
 	});
 
 	describe("processLimitOrder / processMarketOrder", () => {
-		const quote = (overrides: Partial<Record<keyof Quote, unknown>>) =>
-			({ type: "limit", side: "bid", quantity: 1, price: 100, orderId: "a", time: 0, ...overrides }) as Quote;
+		const quote = (overrides: Partial<Record<keyof Quote<string>, unknown>>) =>
+			({ type: "limit", side: "bid", quantity: 1, price: 100, orderId: "a", time: 0, ...overrides }) as Quote<string>;
 
 		it("validates quantity, side and price", () => {
 			expect(() => book.processLimitOrder(quote({ quantity: Number.NaN }))).toThrow("quantity must be a finite number");
@@ -108,7 +108,7 @@ describe("Input validation", () => {
 			book.processOrder({ type: "limit", side: "bid", quantity: 5, price: 100 });
 		});
 
-		const modify = (overrides: Partial<Record<keyof Quote, unknown>>) =>
+		const modify = (overrides: Partial<Record<keyof Quote<string>, unknown>>) =>
 			book.modifyOrder("1", {
 				type: "limit",
 				side: "bid",
@@ -117,7 +117,7 @@ describe("Input validation", () => {
 				orderId: "1",
 				time: 0,
 				...overrides,
-			} as Quote);
+			} as Quote<string>);
 
 		it.each([Number.NaN, Number.POSITIVE_INFINITY])("rejects price %s and leaves the order untouched", (price) => {
 			expect(() => modify({ price })).toThrow("price must be a finite number");

@@ -18,7 +18,7 @@ const EXTERNAL_ORDERS: LimitQuote[] = [
 ];
 
 describe("LimitOrderBook", () => {
-	let orderBook: OrderBook;
+	let orderBook: OrderBook<string>;
 
 	beforeEach(() => {
 		let counter = 0;

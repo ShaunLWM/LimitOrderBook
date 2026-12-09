@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import OrderBook from "../model/OrderBook.js";
 import type OrderTree from "../model/OrderTree.js";
-import type { OrderSide } from "../types/index.js";
+import type { OrderId, OrderSide } from "../types/index.js";
 
 const mulberry32 = (seed: number) => {
 	let a = seed;
@@ -14,7 +14,7 @@ const mulberry32 = (seed: number) => {
 };
 
 /** Every order in the map is reachable from its level, links are consistent, and level volumes add up. */
-const assertTreeConsistent = (tree: OrderTree) => {
+const assertTreeConsistent = (tree: OrderTree<OrderId>) => {
 	let reachable = 0;
 	let totalVolume = 0;
 	tree.forEachLevelAscending((price, orderList) => {
@@ -53,7 +53,7 @@ describe("Heavy load", () => {
 	it("stays consistent across 200k mixed operations including price-changing modifies", () => {
 		const rnd = mulberry32(99);
 		let counter = 0;
-		const book = new OrderBook({ enableEvents: false, idGenerator: () => String(++counter) });
+		const book = new OrderBook<string>({ enableEvents: false, idGenerator: () => String(++counter) });
 		const live: Array<{ orderId: string; side: OrderSide }> = [];
 
 		for (let i = 0; i < 200_000; i++) {
@@ -106,7 +106,7 @@ describe("Heavy load", () => {
 	it("handles 200k distinct price levels with random-order cancellation", () => {
 		const rnd = mulberry32(7);
 		const book = new OrderBook({ enableEvents: false });
-		const ids: Array<{ orderId: string; side: OrderSide }> = [];
+		const ids: Array<{ orderId: number; side: OrderSide }> = [];
 		for (let i = 0; i < 200_000; i++) {
 			const side: OrderSide = i % 2 === 0 ? "bid" : "ask";
 			const price = side === "bid" ? 1000 - (i >>> 1) / 100 - 0.01 : 1000 + (i >>> 1) / 100 + 0.01;

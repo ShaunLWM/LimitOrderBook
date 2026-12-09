@@ -1,9 +1,10 @@
 import { roundFloat } from "../lib/Helper.js";
+import type { OrderId } from "../types/index.js";
 import type Order from "./Order.js";
 
-export default class OrderList {
-	headOrder: Order | null = null;
-	tailOrder: Order | null = null;
+export default class OrderList<Id extends OrderId> {
+	headOrder: Order<Id> | null = null;
+	tailOrder: Order<Id> | null = null;
 	length: number;
 	volume: number;
 
@@ -24,7 +25,7 @@ export default class OrderList {
 		return this.headOrder;
 	}
 
-	appendOrder(order: Order) {
+	appendOrder(order: Order<Id>) {
 		const tail = this.tailOrder;
 		order.nextOrder = null;
 		order.prevOrder = tail;
@@ -39,7 +40,7 @@ export default class OrderList {
 		this.volume = roundFloat(this.volume + order.quantity);
 	}
 
-	removeOrder(order: Order) {
+	removeOrder(order: Order<Id>) {
 		this.volume = roundFloat(this.volume - order.quantity);
 		this.length -= 1;
 		const { nextOrder, prevOrder } = order;
@@ -59,7 +60,7 @@ export default class OrderList {
 		order.prevOrder = null;
 	}
 
-	moveToTail(order: Order) {
+	moveToTail(order: Order<Id>) {
 		if (order.prevOrder) {
 			order.prevOrder.nextOrder = order.nextOrder;
 		} else {

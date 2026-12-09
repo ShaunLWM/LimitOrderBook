@@ -13,5 +13,6 @@ export type {
 	SimpleBookRecord,
 	OrderBookOptions,
 	IdGenerator,
+	OrderId,
 	TimeInForce,
 } from "./types/index.js";

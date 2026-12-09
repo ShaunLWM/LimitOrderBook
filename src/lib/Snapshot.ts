@@ -1,11 +1,11 @@
 import type Denque from "denque";
 import type OrderTree from "../model/OrderTree.js";
-import type { SimpleBookRecord, TransactionRecord } from "../types/index.js";
+import type { OrderId, SimpleBookRecord, TransactionRecord } from "../types/index.js";
 
 const TAPE_PREVIEW = 10;
 
 /** Aggregate levels from best to worst price, up to `limit` levels. */
-export const collectBestFirst = (tree: OrderTree, limit?: number): SimpleBookRecord[] => {
+export const collectBestFirst = (tree: OrderTree<OrderId>, limit?: number): SimpleBookRecord[] => {
 	const out: SimpleBookRecord[] = [];
 	if (limit !== undefined && limit <= 0) return out;
 	tree.forEachLevelBestFirst((price, orderList) => {
@@ -16,7 +16,7 @@ export const collectBestFirst = (tree: OrderTree, limit?: number): SimpleBookRec
 };
 
 /** Aggregate all levels in ascending price order. */
-export const collectAscending = (tree: OrderTree): SimpleBookRecord[] => {
+export const collectAscending = (tree: OrderTree<OrderId>): SimpleBookRecord[] => {
 	const out: SimpleBookRecord[] = [];
 	tree.forEachLevelAscending((price, orderList) => {
 		out.push({ price, volume: orderList.volume });
@@ -25,7 +25,7 @@ export const collectAscending = (tree: OrderTree): SimpleBookRecord[] => {
 	return out;
 };
 
-const formatSide = (tree: OrderTree): string => {
+const formatSide = (tree: OrderTree<OrderId>): string => {
 	let str = "";
 	tree.forEachLevelAscending((_price, orderList) => {
 		str += orderList.toString();
@@ -35,7 +35,11 @@ const formatSide = (tree: OrderTree): string => {
 };
 
 /** Human-readable dump of both sides plus the first trades on the tape. */
-export const formatBook = (asks: OrderTree, bids: OrderTree, tape: Denque<TransactionRecord>): string => {
+export const formatBook = (
+	asks: OrderTree<OrderId>,
+	bids: OrderTree<OrderId>,
+	tape: Denque<TransactionRecord<OrderId>>,
+): string => {
 	let str = "\n*** Asks (btm small) ***\n";
 	str += formatSide(asks);
 	str += "\n*** Bids (top big) ***\n";

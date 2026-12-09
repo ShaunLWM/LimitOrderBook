@@ -1,10 +1,7 @@
-import Denque from "denque";
 import { BookEmitter, type EventEmitter2 } from "../lib/Emitter.js";
 import EventQueue from "../lib/EventQueue.js";
-import { createIdGenerator, roundFloat } from "../lib/Helper.js";
-import { collectAscending, collectBestFirst, formatBook } from "../lib/Snapshot.js";
+import { createIdGenerator } from "../lib/Helper.js";
 import {
-	assertDepthLevels,
 	assertLimitOrder,
 	assertMarketOrder,
 	assertOrder,
@@ -17,46 +14,49 @@ import {
 import type {
 	IdGenerator,
 	OrderBookOptions,
+	OrderId,
 	OrderQuote,
 	OrderSide,
 	Quote,
-	SimpleBook,
 	TimeInForce,
 	TransactionRecord,
 } from "../types/index.js";
+import BookView from "./BookView.js";
 import Matcher from "./Matcher.js";
 import type OrderList from "./OrderList.js";
-import OrderTree from "./OrderTree.js";
 
-/** Limit order book with price-time priority matching. */
-export default class OrderBook {
-	tape: Denque<TransactionRecord>;
-	bids: OrderTree;
-	asks: OrderTree;
+type OrderResult<Id extends OrderId> = { trades: TransactionRecord<Id>[]; orderInBook: Quote<Id> | null };
+
+/**
+ * Limit order book with price-time priority matching. `Id` is the order and trade ID type:
+ * `number` by default; a string `options.idGenerator` needs `new OrderBook<string>(...)`.
+ */
+export default class OrderBook<Id extends OrderId = number> extends BookView<Id> {
 	emitter: EventEmitter2 | null;
-	private generateId: IdGenerator;
+	private generateId: IdGenerator<Id>;
 	private now: () => number;
 	private events: EventQueue | null;
-	private matcher: Matcher;
+	private matcher: Matcher<Id>;
 
 	/**
 	 * @param options.enableEvents Enable event emission (default: true). Set false for max throughput.
-	 * @param options.idGenerator Custom ID generator function (default: per-book monotonic counter).
+	 * @param options.idGenerator ID source; every ID it returns must share one type, string or number (default: per-book counter 1, 2, 3, ...).
 	 * @param options.maxTapeLength Keep at most this many trades on the tape (default: unbounded).
 	 * @param options.clock Timestamp source in milliseconds (default: `Date.now`), e.g. simulated time in a backtest.
 	 */
-	constructor(options?: OrderBookOptions) {
+	constructor(options?: OrderBookOptions<Id>) {
 		const enableEvents = options?.enableEvents ?? true;
 		const maxTapeLength = options?.maxTapeLength ?? Number.POSITIVE_INFINITY;
 		assertTapeLength(maxTapeLength);
-		this.generateId = options?.idGenerator ?? createIdGenerator();
+		const events = enableEvents ? new EventQueue() : null;
+		const custom = options?.idGenerator;
+		super(events, custom === undefined ? "number" : null);
+		this.events = events;
+		this.generateId =
+			custom === undefined ? (createIdGenerator() as unknown as IdGenerator<Id>) : () => this.acceptId(custom());
 		const clock = options?.clock;
 		this.now = clock === undefined ? Date.now : () => clock();
-		this.tape = new Denque<TransactionRecord>();
 		this.emitter = enableEvents ? new BookEmitter({ wildcard: true, delimiter: ":" }) : null;
-		this.events = enableEvents ? new EventQueue() : null;
-		this.bids = new OrderTree("bid", this.events);
-		this.asks = new OrderTree("ask", this.events);
 		this.matcher = new Matcher(this, this.generateId, this.events, maxTapeLength);
 	}
 
@@ -94,10 +94,10 @@ export default class OrderBook {
 	 * Submit a limit or market order. Limit orders support timeInForce: GTC (default), IOC, or FOK.
 	 * Invalid input throws before an ID is generated or the book changes.
 	 */
-	processOrder(qte: OrderQuote): { trades: TransactionRecord[]; orderInBook: Quote | null } {
+	processOrder(qte: OrderQuote): OrderResult<Id> {
 		assertOrder(qte);
-		const quote: Quote = { ...qte, time: this.now(), orderId: this.generateId() };
-		let result: { trades: TransactionRecord[]; orderInBook: Quote | null };
+		const quote: Quote<Id> = { ...qte, time: this.now(), orderId: this.generateId() };
+		let result: OrderResult<Id>;
 		try {
 			result =
 				quote.type === "market"
@@ -110,9 +110,10 @@ export default class OrderBook {
 		return result;
 	}
 
-	processOrderList(side: OrderSide, orderList: OrderList | null, quantityStillToTrade: number, quote: Quote) {
-		const trades: TransactionRecord[] = [];
+	processOrderList(side: OrderSide, orderList: OrderList<Id> | null, quantityStillToTrade: number, quote: Quote<Id>) {
+		const trades: TransactionRecord<Id>[] = [];
 		if (orderList === null) return { trades, quantityToTrade: quantityStillToTrade };
+		this.acceptId(quote.orderId);
 		let quantityToTrade: number;
 		try {
 			const tree = side === "bid" ? this.bids : this.asks;
@@ -133,9 +134,10 @@ export default class OrderBook {
 		return { trades, quantityToTrade };
 	}
 
-	processMarketOrder(quote: Quote) {
+	processMarketOrder(quote: Quote<Id>) {
 		assertMarketOrder(quote);
-		let trades: TransactionRecord[];
+		this.acceptId(quote.orderId);
+		let trades: TransactionRecord<Id>[];
 		try {
 			trades = this.matcher.executeMarket(quote, this.now());
 		} catch (error) {
@@ -145,10 +147,11 @@ export default class OrderBook {
 		return { trades };
 	}
 
-	processLimitOrder(quote: Quote, timeInForce: TimeInForce = "GTC") {
+	processLimitOrder(quote: Quote<Id>, timeInForce: TimeInForce = "GTC") {
 		assertLimitOrder(quote);
 		assertTimeInForce(timeInForce);
-		let result: { trades: TransactionRecord[]; orderInBook: Quote | null };
+		this.acceptId(quote.orderId);
+		let result: OrderResult<Id>;
 		try {
 			result = this.matcher.executeLimit(quote, timeInForce, this.now());
 		} catch (error) {
@@ -159,7 +162,8 @@ export default class OrderBook {
 	}
 
 	/** Cancel an order by side and ID. No-op if the order does not exist. */
-	cancelOrder(side: OrderSide, orderId: string) {
+	cancelOrder(side: OrderSide, orderId: Id) {
+		this.checkId(orderId);
 		switch (side) {
 			case "bid": {
 				const order = this.bids.getOrder(orderId);
@@ -184,13 +188,14 @@ export default class OrderBook {
 	 * immediately and any remainder rests under the same ID. Returns null (and does nothing)
 	 * if the order does not exist.
 	 */
-	modifyOrder(orderId: string, orderUpdate: Quote): { trades: TransactionRecord[]; orderInBook: Quote | null } | null {
+	modifyOrder(orderId: Id, orderUpdate: Quote<Id>): OrderResult<Id> | null {
 		assertSide(orderUpdate.side, "modifyOrder()");
+		this.checkId(orderId);
 		const tree = orderUpdate.side === "bid" ? this.bids : this.asks;
 		if (!tree.orderExists(orderId)) return null;
 		assertQuantity(orderUpdate.quantity);
 		assertPrice(orderUpdate.price);
-		let result: { trades: TransactionRecord[]; orderInBook: Quote | null };
+		let result: OrderResult<Id>;
 		try {
 			result = this.matcher.modify(tree, { ...orderUpdate, orderId, time: this.now() });
 		} catch (error) {
@@ -198,101 +203,5 @@ export default class OrderBook {
 		}
 		this.settle();
 		return result;
-	}
-
-	/** Total volume at a given price level. Returns 0 if the price level does not exist. */
-	getVolumeAtPrice(side: OrderSide, price: number) {
-		switch (side) {
-			case "bid":
-				return this.bids.getPriceList(price)?.volume ?? 0;
-			case "ask":
-				return this.asks.getPriceList(price)?.volume ?? 0;
-			default:
-				throw new Error(`getVolumeAtPrice() given neither "bid" nor "ask"`);
-		}
-	}
-
-	/** Highest bid price, or null if no bids. */
-	getBestBid() {
-		return this.bids.bestPrice();
-	}
-
-	/** Lowest bid price, or null if no bids. */
-	getWorstBid() {
-		return this.bids.worstPrice();
-	}
-
-	/** Lowest ask price, or null if no asks. */
-	getBestAsk() {
-		return this.asks.bestPrice();
-	}
-
-	/** Highest ask price, or null if no asks. */
-	getWorstAsk() {
-		return this.asks.worstPrice();
-	}
-
-	/** Bid-ask spread (bestAsk - bestBid), or null if either side is empty. */
-	getSpread(): number | null {
-		const bestBid = this.getBestBid();
-		const bestAsk = this.getBestAsk();
-		if (bestBid === null || bestAsk === null) return null;
-		return roundFloat(bestAsk - bestBid);
-	}
-
-	/** Mid price ((bestBid + bestAsk) / 2), or null if either side is empty. */
-	getMidPrice(): number | null {
-		const bestBid = this.getBestBid();
-		const bestAsk = this.getBestAsk();
-		if (bestBid === null || bestAsk === null) return null;
-		return roundFloat((bestBid + bestAsk) / 2);
-	}
-
-	/** Top N price levels per side. Bids are sorted descending, asks ascending. Returns all levels if no limit given. */
-	getDepth(levels?: number): SimpleBook {
-		if (levels !== undefined) assertDepthLevels(levels);
-		return { bids: collectBestFirst(this.bids, levels), asks: collectBestFirst(this.asks, levels) };
-	}
-
-	/** Look up an order by ID. Returns the order as a Quote, or null if not found. */
-	getOrder(orderId: string): Quote | null {
-		const order = this.bids.getOrder(orderId) ?? this.asks.getOrder(orderId);
-		if (order === undefined) return null;
-		const { side, quantity, price, time } = order;
-		return { type: "limit", side, quantity, price, orderId, time };
-	}
-
-	/** Total number of resting orders in the book. */
-	getOrderCount(): number {
-		return this.bids.length + this.asks.length;
-	}
-
-	/** Number of distinct price levels. Optionally filter by side. */
-	getPriceLevelCount(side?: OrderSide): number {
-		switch (side) {
-			case "bid":
-				return this.bids.depth;
-			case "ask":
-				return this.asks.depth;
-			default:
-				return this.bids.depth + this.asks.depth;
-		}
-	}
-
-	getSimpleBids() {
-		return collectAscending(this.bids);
-	}
-
-	getSimpleAsks() {
-		return collectAscending(this.asks);
-	}
-
-	/** Aggregated bids and asks as { price, volume } arrays. */
-	getSimpleBook(): SimpleBook {
-		return { bids: this.getSimpleBids(), asks: this.getSimpleAsks() };
-	}
-
-	toString() {
-		return formatBook(this.asks, this.bids, this.tape);
 	}
 }

@@ -4,7 +4,7 @@ import OrderBook from "../model/OrderBook.js";
 const eventName = (event: string | string[]) => (typeof event === "string" ? event : event.join(":"));
 
 describe("Event delivery", () => {
-	let book: OrderBook;
+	let book: OrderBook<string>;
 	let counter: number;
 	let logged: ReturnType<typeof vi.spyOn>;
 
@@ -125,7 +125,7 @@ describe("Event delivery", () => {
 
 	it("delivers events for completed work when an operation fails, and the original error wins", () => {
 		let calls = 0;
-		const failing = new OrderBook({
+		const failing = new OrderBook<string>({
 			idGenerator: () => {
 				calls += 1;
 				if (calls === 5) throw new Error("id exhausted");

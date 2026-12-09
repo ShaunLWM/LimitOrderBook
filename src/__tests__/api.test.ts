@@ -3,7 +3,7 @@ import OrderBook from "../model/OrderBook.js";
 import type { LimitQuote } from "../types/index.js";
 
 describe("API Methods", () => {
-	let book: OrderBook;
+	let book: OrderBook<string>;
 	let counter: number;
 
 	beforeEach(() => {
