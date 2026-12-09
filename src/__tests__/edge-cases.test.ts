@@ -196,4 +196,29 @@ describe("Edge Cases", () => {
 			);
 		});
 	});
+
+	describe("Zero and negative prices", () => {
+		it("matches a crossing limit order when the best ask is 0", () => {
+			book.processOrder({ type: "limit", side: "ask", quantity: 5, price: 0 });
+			const { trades, orderInBook } = book.processOrder({ type: "limit", side: "bid", quantity: 5, price: 0 });
+			expect(trades).toHaveLength(1);
+			expect(trades[0]?.price).toBe(0);
+			expect(orderInBook).toBeNull();
+			expect(book.getOrderCount()).toBe(0);
+		});
+
+		it("matches a crossing limit order when the best bid is 0", () => {
+			book.processOrder({ type: "limit", side: "bid", quantity: 5, price: 0 });
+			const { trades } = book.processOrder({ type: "limit", side: "ask", quantity: 3, price: -1 });
+			expect(trades).toHaveLength(1);
+			expect(book.getVolumeAtPrice("bid", 0)).toBe(2);
+		});
+
+		it("matches across negative price levels", () => {
+			book.processOrder({ type: "limit", side: "ask", quantity: 2, price: -2 });
+			book.processOrder({ type: "limit", side: "ask", quantity: 2, price: -1 });
+			const { trades } = book.processOrder({ type: "limit", side: "bid", quantity: 4, price: -1 });
+			expect(trades.map((t) => t.price)).toEqual([-2, -1]);
+		});
+	});
 });

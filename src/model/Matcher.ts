@@ -127,7 +127,7 @@ export default class Matcher {
 		}
 
 		let best = contra.bestPrice();
-		while (best && (isBid ? price >= best : price <= best) && remaining > 0) {
+		while (best !== null && (isBid ? price >= best : price <= best) && remaining > 0) {
 			const level = contra.bestPriceList();
 			if (level === null) break;
 			remaining = this.matchLevel(contra, level, remaining, contra.side, quote.orderId, now, trades);

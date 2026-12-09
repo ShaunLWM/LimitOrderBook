@@ -17,6 +17,7 @@
 ### Fixed
 
 - ESM build failed to load in Node: `eventemitter2` is CommonJS and Node cannot expose its `EventEmitter2` named export (upstream issue #281); the class is now read from the default export
+- Limit orders never matched when the best opposing price was `0` (truthiness check on the best price)
 - `modifyOrder` with a new price removed the order twice, dropping other orders at the old price or throwing `Order does not exist`
 - `OrderTree.volume` was not reduced on partial fills
 - `OrderList.removeOrder` left stale head/tail links when emptying a list
