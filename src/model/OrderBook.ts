@@ -1,5 +1,5 @@
 import Denque from "denque";
-import { EventEmitter2 } from "../lib/Emitter.js";
+import { BookEmitter, type EventEmitter2 } from "../lib/Emitter.js";
 import EventQueue from "../lib/EventQueue.js";
 import { createIdGenerator, getCurrentUnix, roundFloat } from "../lib/Helper.js";
 import { collectAscending, collectBestFirst, formatBook } from "../lib/Snapshot.js";
@@ -48,7 +48,7 @@ export default class OrderBook {
 		assertTapeLength(maxTapeLength);
 		this.generateId = options?.idGenerator ?? createIdGenerator();
 		this.tape = new Denque<TransactionRecord>();
-		this.emitter = enableEvents ? new EventEmitter2({ wildcard: true, delimiter: ":" }) : null;
+		this.emitter = enableEvents ? new BookEmitter({ wildcard: true, delimiter: ":" }) : null;
 		this.events = enableEvents ? new EventQueue() : null;
 		this.bids = new OrderTree("bid", this.events);
 		this.asks = new OrderTree("ask", this.events);

@@ -1,4 +1,4 @@
-import type { EventEmitter2 } from "./Emitter.js";
+import { BookEmitter, type EventEmitter2 } from "./Emitter.js";
 
 /**
  * Buffers book events while an operation mutates state and delivers them once the book is
@@ -15,6 +15,8 @@ export default class EventQueue {
 	private payloads: unknown[] = [];
 	private size = 0;
 	private draining = false;
+	private listened = new Map<string, boolean>();
+	private revision = -1;
 
 	/** Slots are overwritten rather than the arrays truncated, so their backing stores are reused. */
 	push(name: string, payload: unknown) {
@@ -43,7 +45,7 @@ export default class EventQueue {
 			for (let i = 0; i < this.size; i++) {
 				const payload = payloads[i];
 				payloads[i] = undefined;
-				if (emitter === null) continue;
+				if (emitter === null || !this.hasListeners(emitter, names[i] as string)) continue;
 				try {
 					emitter.emit(names[i] as string, payload);
 				} catch (error) {
@@ -56,6 +58,24 @@ export default class EventQueue {
 			this.draining = false;
 		}
 		return first;
+	}
+
+	/**
+	 * Whether emitting `name` would reach a listener. Cached per BookEmitter revision; other
+	 * emitters (a reassigned `book.emitter`) are always emitted to.
+	 */
+	private hasListeners(emitter: EventEmitter2, name: string): boolean {
+		if (!(emitter instanceof BookEmitter)) return true;
+		if (emitter.revision !== this.revision) {
+			this.revision = emitter.revision;
+			this.listened.clear();
+		}
+		let listened = this.listened.get(name);
+		if (listened === undefined) {
+			listened = emitter.listenersAny().length > 0 || emitter.listeners(name).length > 0;
+			this.listened.set(name, listened);
+		}
+		return listened;
 	}
 
 	private route(emitter: EventEmitter2, error: unknown): { error: unknown } | null {
