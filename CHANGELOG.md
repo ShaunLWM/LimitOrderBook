@@ -31,6 +31,9 @@
 - `NaN` prices were inserted into the price ladder and corrupted level order; `NaN` quantities were silently dropped
 - Invalid side or type consumed an ID before throwing
 - `modifyOrder` to a price that crossed the spread left the book crossed (best bid above best ask); the order now trades as a GTC limit order and any remainder keeps its ID
+- Market orders without a `price` field did not type-check (`MarketQuote.price` was a required `never`); `processOrder` now accepts them
+- `OrderTree.volume` drifted with fractional quantities (`0.1 + 0.2 - 0.1 - 0.2` left a non-zero volume); it is rounded like level volumes
+- `OrderTree.createPrice` for an existing price added a second ladder entry, leaving a phantom level after the order was removed; it now returns the existing level
 - A fill where the two quantities differed only by float noise (`0.1 + 0.2` against `0.3`) traded more than the smaller of them
 
 ### Changed

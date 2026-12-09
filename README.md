@@ -142,12 +142,19 @@ book.on("error", (err) => logger.error(err));
 | `processOrder(quote)` | `{ trades, orderInBook }` | Submit a limit or market order |
 | `cancelOrder(side, orderId)` | `void` | Cancel an order by side and ID |
 | `modifyOrder(orderId, quote)` | `{ trades, orderInBook } \| null` | Modify a resting order; a new price that crosses the spread trades immediately and the remainder keeps its ID. `null` if the order does not exist |
+| `getOrder(orderId)` | `Quote \| null` | Look up a resting order |
 | `getBestBid()` | `number \| null` | Highest bid price |
 | `getBestAsk()` | `number \| null` | Lowest ask price |
 | `getWorstBid()` | `number \| null` | Lowest bid price |
 | `getWorstAsk()` | `number \| null` | Highest ask price |
+| `getSpread()` | `number \| null` | Best ask minus best bid |
+| `getMidPrice()` | `number \| null` | Midpoint of best bid and best ask |
+| `getDepth(levels?)` | `SimpleBook` | Top `levels` price levels per side, best first (all if omitted) |
 | `getVolumeAtPrice(side, price)` | `number` | Total volume at a price level |
-| `getSimpleBook()` | `SimpleBook` | Aggregated bids and asks |
+| `getOrderCount()` | `number` | Resting orders in the book |
+| `getPriceLevelCount(side?)` | `number` | Distinct price levels, on one side or both |
+| `getSimpleBook()` | `SimpleBook` | Aggregated bids and asks, ascending by price |
+| `on(event, listener)` / `off(event, listener)` / `onAny(listener)` | `this` | Subscribe to [events](#events) |
 | `toString()` | `string` | Human-readable book state |
 
 ## Types
@@ -179,15 +186,15 @@ Benchmarked on Apple Silicon (Node.js 24), events disabled unless noted:
 
 | Scenario | Ops | Time |
 |---|---|---|
-| 10K mixed operations | 10,000 | ~2.2ms |
-| 10K insert-only | 10,000 | ~2.6ms |
-| 100K inserts into 50K price levels | 100,000 | ~72ms |
-| 500K insert then cancel all | 1,000,000 | ~192ms |
-| 1M match-heavy (90% crossing) | 1,000,000 | ~310ms |
-| 1M mixed ops on pre-populated book | 1,000,000 | ~405ms |
-| 500K distinct levels, random cancel | 1,000,000 | ~961ms |
-| 1M resting orders swept by market orders | 1,010,000 | ~575ms |
-| 200K orders with an event listener | 200,000 | ~111ms |
+| 10K mixed operations | 10,000 | ~2.1ms |
+| 10K insert-only | 10,000 | ~2.7ms |
+| 100K inserts into 50K price levels | 100,000 | ~64ms |
+| 500K insert then cancel all | 1,000,000 | ~208ms |
+| 1M match-heavy (crossing limit orders) | 1,000,000 | ~257ms |
+| 1M mixed ops on pre-populated book | 1,000,000 | ~372ms |
+| 500K distinct levels, random cancel | 1,000,000 | ~857ms |
+| 1M resting orders swept by market orders | 1,010,000 | ~478ms |
+| 200K orders with an event listener | 200,000 | ~90ms |
 | `getSimpleBook` on 200 levels | 1,000 calls | ~1.1ms |
 
 Run benchmarks yourself:

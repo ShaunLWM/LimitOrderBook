@@ -34,7 +34,7 @@ describe("OrderBook - realistic trading", () => {
 			const midPrice = 100;
 			populateBook(book, 100, 5, midPrice);
 
-			const trackedOrders: Array<{ orderId: string; side: "bid" | "ask"; price: number }> = [];
+			const trackedOrders: Array<{ orderId: number; side: "bid" | "ask"; price: number }> = [];
 
 			for (let i = 0; i < 10_000; i++) {
 				const roll = Math.random();
@@ -154,7 +154,7 @@ describe("OrderBook - stress: 1M mixed operations", () => {
 			const midPrice = 100;
 			populateBook(book, 500, 10, midPrice);
 
-			const trackedOrders: Array<{ orderId: string; side: "bid" | "ask"; price: number }> = [];
+			const trackedOrders: Array<{ orderId: number; side: "bid" | "ask"; price: number }> = [];
 
 			for (let i = 0; i < 1_000_000; i++) {
 				const roll = Math.random();
@@ -252,7 +252,7 @@ describe("OrderBook - stress: rapid-fire cancellations", () => {
 		"insert 500K orders then cancel all",
 		() => {
 			const book = new OrderBook({ enableEvents: false });
-			const orders: Array<{ orderId: string; side: "bid" | "ask" }> = [];
+			const orders: Array<{ orderId: number; side: "bid" | "ask" }> = [];
 
 			for (let i = 0; i < 500_000; i++) {
 				const side = Math.random() < 0.5 ? "bid" : "ask";

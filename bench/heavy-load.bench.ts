@@ -17,7 +17,7 @@ describe("OrderBook - heavy load: deep book churn", () => {
 		() => {
 			const rnd = mulberry32(3);
 			const book = new OrderBook({ enableEvents: false });
-			const ids: Array<{ orderId: string; side: "bid" | "ask" }> = [];
+			const ids: Array<{ orderId: number; side: "bid" | "ask" }> = [];
 			for (let i = 0; i < 500_000; i++) {
 				const side = i % 2 === 0 ? "bid" : "ask";
 				const offset = Math.floor(rnd() * 5_000_000) / 100 + 1;
