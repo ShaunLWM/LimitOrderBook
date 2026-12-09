@@ -40,7 +40,7 @@
 - `OrderTree.priceMap` (B+ tree) replaced by `OrderTree.levels` (`Map<number, OrderList>`); ordered traversal via `forEachLevelBestFirst` / `forEachLevelAscending`, plus `bestPrice()` / `worstPrice()` / `bestPriceList()`
 - All trades produced by one `processOrder` call share a single timestamp
 - `getDepth(0)` returns no levels
-- **Breaking:** order input is validated before an ID is generated. Non-finite quantities (including `Infinity` on market orders) and non-finite limit prices throw; an unknown `timeInForce` throws instead of behaving like `IOC`; `modifyOrder` rejects an invalid side, and an invalid price or quantity for an order that exists (a missing order stays a no-op)
+- **Breaking:** order input is validated before an ID is generated. Non-finite quantities (including `Infinity` on market orders) and non-finite limit prices throw; an unknown `timeInForce` throws instead of behaving like `IOC`; `getDepth` levels must be a non-negative integer or `Infinity` (`NaN` used to return the whole book, `2.5` three levels); `modifyOrder` rejects an invalid side, and an invalid price or quantity for an order that exists (a missing order stays a no-op)
 - **Breaking:** the default ID counter is per book; two books no longer share one sequence
 - **Breaking:** events are delivered after the operation completes instead of during it; listener errors no longer propagate mid-operation
 - `OrderTree` constructor is now `(side, events)` and pushes to the book's event queue; `OrderTree.emitter` replaced by `OrderTree.events`

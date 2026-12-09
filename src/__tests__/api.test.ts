@@ -74,6 +74,16 @@ describe("API Methods", () => {
 			expect(depth.asks[1].price).toBe(102);
 		});
 
+		it("returns no levels for 0 and all levels for Infinity", () => {
+			seedBook();
+			expect(book.getDepth(0)).toEqual({ bids: [], asks: [] });
+			expect(book.getDepth(Number.POSITIVE_INFINITY).bids).toHaveLength(3);
+		});
+
+		it.each([Number.NaN, 2.5, -1])("rejects %s levels", (levels) => {
+			expect(() => book.getDepth(levels)).toThrow("levels must be a non-negative integer");
+		});
+
 		it("should return all levels when no limit", () => {
 			seedBook();
 			const depth = book.getDepth();

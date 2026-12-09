@@ -58,9 +58,12 @@ export const assertOrder = (quote: OrderQuote) => {
 	}
 };
 
+const isCount = (value: number) => value === Number.POSITIVE_INFINITY || (Number.isInteger(value) && value >= 0);
+
 export const assertTapeLength = (maxTapeLength: number) => {
-	if (maxTapeLength === Number.POSITIVE_INFINITY) return;
-	if (!Number.isInteger(maxTapeLength) || maxTapeLength < 0) {
-		throw new Error("maxTapeLength must be a non-negative integer");
-	}
+	if (!isCount(maxTapeLength)) throw new Error("maxTapeLength must be a non-negative integer");
+};
+
+export const assertDepthLevels = (levels: number) => {
+	if (!isCount(levels)) throw new Error("levels must be a non-negative integer");
 };

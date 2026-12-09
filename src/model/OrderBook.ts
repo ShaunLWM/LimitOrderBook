@@ -4,6 +4,7 @@ import EventQueue from "../lib/EventQueue.js";
 import { createIdGenerator, roundFloat } from "../lib/Helper.js";
 import { collectAscending, collectBestFirst, formatBook } from "../lib/Snapshot.js";
 import {
+	assertDepthLevels,
 	assertLimitOrder,
 	assertMarketOrder,
 	assertOrder,
@@ -239,6 +240,7 @@ export default class OrderBook {
 
 	/** Top N price levels per side. Bids are sorted descending, asks ascending. Returns all levels if no limit given. */
 	getDepth(levels?: number): SimpleBook {
+		if (levels !== undefined) assertDepthLevels(levels);
 		return { bids: collectBestFirst(this.bids, levels), asks: collectBestFirst(this.asks, levels) };
 	}
 
