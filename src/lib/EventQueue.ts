@@ -5,10 +5,11 @@ import { BookEmitter, type EventEmitter2 } from "./Emitter.js";
  * consistent. Operations started from a listener append to the same queue and are delivered by
  * the outer drain, so listeners always see events in the order the changes happened.
  *
- * A throwing listener does not stop delivery. Its error goes to "error" listeners when any are
- * registered; otherwise the first unhandled error is rethrown once the queue is empty. Errors are
- * isolated per event, not per listener: a throwing listener still skips later listeners of the
- * same event, as in EventEmitter2.
+ * Delivery never throws: by the time it runs the operation has changed the book, so throwing
+ * would hide its result from the caller. A listener's error goes to "error" listeners when any
+ * are registered and is logged with console.error otherwise, as is an error thrown by an "error"
+ * listener. Errors are isolated per event, not per listener: a throwing listener still skips
+ * later listeners of the same event, as in EventEmitter2.
  */
 export default class EventQueue {
 	private names: string[] = [];
@@ -26,22 +27,11 @@ export default class EventQueue {
 		this.payloads[i] = payload;
 	}
 
-	/** Deliver queued events, rethrowing the first listener error nobody handled. */
+	/** Deliver queued events. Called after every operation, including one that failed. */
 	drain(emitter: EventEmitter2 | null) {
-		const unhandled = this.deliver(emitter);
-		if (unhandled !== null) throw unhandled.error;
-	}
-
-	/** Deliver queued events after an operation failed. Listener errors must not mask the original. */
-	drainQuietly(emitter: EventEmitter2 | null) {
-		this.deliver(emitter);
-	}
-
-	private deliver(emitter: EventEmitter2 | null): { error: unknown } | null {
-		if (this.draining || this.size === 0) return null;
+		if (this.draining || this.size === 0) return;
 		const { names, payloads } = this;
 		this.draining = true;
-		let first: { error: unknown } | null = null;
 		try {
 			for (let i = 0; i < this.size; i++) {
 				const payload = payloads[i];
@@ -50,15 +40,13 @@ export default class EventQueue {
 				try {
 					emitter.emit(names[i] as string, payload);
 				} catch (error) {
-					const unhandled = this.route(emitter, error);
-					if (first === null) first = unhandled;
+					route(emitter, error);
 				}
 			}
 		} finally {
 			this.size = 0;
 			this.draining = false;
 		}
-		return first;
 	}
 
 	/**
@@ -79,14 +67,21 @@ export default class EventQueue {
 		}
 		return listened;
 	}
-
-	private route(emitter: EventEmitter2, error: unknown): { error: unknown } | null {
-		if (emitter.listeners("error").length === 0) return { error };
-		try {
-			emitter.emit("error", error);
-			return null;
-		} catch (routeError) {
-			return { error: routeError };
-		}
-	}
 }
+
+const report = (error: unknown) => {
+	console.error("lob.js: unhandled error in an event listener", error);
+};
+
+/** Hand a listener's error to "error" listeners, or log it when there are none or they throw. */
+const route = (emitter: EventEmitter2, error: unknown) => {
+	if (emitter.listeners("error").length === 0) {
+		report(error);
+		return;
+	}
+	try {
+		emitter.emit("error", error);
+	} catch (routeError) {
+		report(routeError);
+	}
+};

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import OrderBook from "../model/OrderBook.js";
 
 const eventName = (event: string | string[]) => (typeof event === "string" ? event : event.join(":"));
@@ -6,8 +6,14 @@ const eventName = (event: string | string[]) => (typeof event === "string" ? eve
 describe("Event delivery", () => {
 	let book: OrderBook;
 	let counter: number;
+	let logged: ReturnType<typeof vi.spyOn>;
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
 
 	beforeEach(() => {
+		logged = vi.spyOn(console, "error").mockImplementation(() => {});
 		counter = 0;
 		book = new OrderBook({ idGenerator: () => String(++counter) });
 		book.processOrder({ type: "limit", side: "ask", quantity: 5, price: 100 });
@@ -24,19 +30,20 @@ describe("Event delivery", () => {
 		]);
 	});
 
-	it("keeps the book consistent when a listener throws and rethrows the first error", () => {
+	it("returns the result and logs the error when a listener throws and nothing handles it", () => {
 		const later = vi.fn();
 		book.on("transaction:new", () => {
 			throw new Error("listener failed");
 		});
 		book.on("price:remove", later);
 
-		expect(() => book.processOrder({ type: "limit", side: "bid", quantity: 10, price: 101 })).toThrow(
-			"listener failed",
-		);
+		const { trades } = book.processOrder({ type: "limit", side: "bid", quantity: 10, price: 101 });
+		expect(trades).toHaveLength(2);
 		expect(book.getOrderCount()).toBe(0);
 		expect(book.tape.length).toBe(2);
 		expect(later).toHaveBeenCalledTimes(2);
+		expect(logged).toHaveBeenCalledTimes(2);
+		expect((logged.mock.calls[0]?.[1] as Error).message).toBe("listener failed");
 	});
 
 	it("routes listener errors to an error listener instead of throwing", () => {
@@ -49,20 +56,20 @@ describe("Event delivery", () => {
 		const { trades } = book.processOrder({ type: "limit", side: "bid", quantity: 10, price: 101 });
 		expect(trades).toHaveLength(2);
 		expect(errors).toHaveLength(2);
+		expect(logged).not.toHaveBeenCalled();
 		expect((errors[0] as Error).message).toBe("listener failed");
 	});
 
-	it("rethrows when the error listener itself throws", () => {
+	it("logs the error listener's own error", () => {
 		book.on("transaction:new", () => {
 			throw new Error("listener failed");
 		});
 		book.on("error", () => {
 			throw new Error("error listener failed");
 		});
-		expect(() => book.processOrder({ type: "limit", side: "bid", quantity: 1, price: 101 })).toThrow(
-			"error listener failed",
-		);
-		expect(book.tape.length).toBe(1);
+		const { trades } = book.processOrder({ type: "limit", side: "bid", quantity: 1, price: 101 });
+		expect(trades).toHaveLength(1);
+		expect((logged.mock.calls[0]?.[1] as Error).message).toBe("error listener failed");
 	});
 
 	it("treats a wildcard listener that matches 'error' as an error handler", () => {
@@ -71,8 +78,9 @@ describe("Event delivery", () => {
 		book.on("transaction:new", () => {
 			throw new Error("listener failed");
 		});
-		expect(() => book.processOrder({ type: "limit", side: "bid", quantity: 1, price: 101 })).not.toThrow();
+		book.processOrder({ type: "limit", side: "bid", quantity: 1, price: 101 });
 		expect((received[0] as Error).message).toBe("listener failed");
+		expect(logged).not.toHaveBeenCalled();
 	});
 
 	it("does not treat an onAny listener as an error handler", () => {
@@ -80,7 +88,8 @@ describe("Event delivery", () => {
 		book.on("transaction:new", () => {
 			throw new Error("listener failed");
 		});
-		expect(() => book.processOrder({ type: "limit", side: "bid", quantity: 1, price: 101 })).toThrow("listener failed");
+		book.processOrder({ type: "limit", side: "bid", quantity: 1, price: 101 });
+		expect((logged.mock.calls[0]?.[1] as Error).message).toBe("listener failed");
 	});
 
 	it("delivers events from re-entrant calls after the outer operation's events", () => {
@@ -133,6 +142,7 @@ describe("Event delivery", () => {
 
 		expect(() => failing.processOrder({ type: "limit", side: "bid", quantity: 2, price: 101 })).toThrow("id exhausted");
 		expect(events).toEqual(["price:remove", "order:remove", "transaction:new"]);
+		expect((logged.mock.calls[0]?.[1] as Error).message).toBe("listener failed");
 		expect(failing.getDepth().asks).toEqual([{ price: 101, volume: 1 }]);
 		expect(failing.tape.length).toBe(1);
 

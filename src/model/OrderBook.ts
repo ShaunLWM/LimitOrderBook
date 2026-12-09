@@ -67,7 +67,7 @@ export default class OrderBook {
 
 	/** Deliver events for the work a failed operation completed, then rethrow its error. */
 	private abort(error: unknown): never {
-		this.events?.drainQuietly(this.emitter);
+		this.events?.drain(this.emitter);
 		throw error;
 	}
 

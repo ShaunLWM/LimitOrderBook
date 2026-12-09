@@ -127,7 +127,7 @@ book.onAny((event, data) => {
 
 Events are queued while an operation changes the book and delivered once it has finished, so a listener always sees a consistent book and may call `processOrder`, `cancelOrder` or `modifyOrder` itself. Events from such nested calls are delivered after the outer operation's events, in the order the changes happened.
 
-A throwing listener cannot leave the book half-updated. Its error is passed to `error` listeners when any are registered; otherwise the first error is rethrown after all events have been delivered (the operation itself has completed). A throwing listener still prevents later listeners of the same event from running. Wildcard listeners that match `error` (`"*"`, `"**"`) count as `error` listeners; `onAny` does not.
+A throwing listener cannot leave the book half-updated, and it never makes the operation throw: the operation has already changed the book, so its result is always returned. The error is passed to `error` listeners when any are registered and logged with `console.error` otherwise (as is an error thrown by an `error` listener). A throwing listener still prevents later listeners of the same event from running. Wildcard listeners that match `error` (`"*"`, `"**"`) count as `error` listeners; `onAny` does not.
 
 ```typescript
 book.on("error", (err) => logger.error(err));
