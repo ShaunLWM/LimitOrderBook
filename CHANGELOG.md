@@ -30,6 +30,7 @@
 - A throwing listener could leave the book half-updated (maker order removed, trade missing from the tape)
 - `NaN` prices were inserted into the price ladder and corrupted level order; `NaN` quantities were silently dropped
 - Invalid side or type consumed an ID before throwing
+- `modifyOrder` to a price that crossed the spread left the book crossed (best bid above best ask); the order now trades as a GTC limit order and any remainder keeps its ID
 - A fill where the two quantities differed only by float noise (`0.1 + 0.2` against `0.3`) traded more than the smaller of them
 
 ### Changed
@@ -40,6 +41,7 @@
 - `OrderTree.priceMap` (B+ tree) replaced by `OrderTree.levels` (`Map<number, OrderList>`); ordered traversal via `forEachLevelBestFirst` / `forEachLevelAscending`, plus `bestPrice()` / `worstPrice()` / `bestPriceList()`
 - All trades produced by one `processOrder` call share a single timestamp
 - `getDepth(0)` returns no levels
+- `modifyOrder` returns `{ trades, orderInBook }`, or `null` when the order does not exist
 - **Breaking:** order input is validated before an ID is generated. Non-finite quantities (including `Infinity` on market orders) and non-finite limit prices throw; an unknown `timeInForce` throws instead of behaving like `IOC`; `getDepth` levels must be a non-negative integer or `Infinity` (`NaN` used to return the whole book, `2.5` three levels); `modifyOrder` rejects an invalid side, and an invalid price or quantity for an order that exists (a missing order stays a no-op)
 - **Breaking:** the default ID counter is per book; two books no longer share one sequence
 - **Breaking:** events are delivered after the operation completes instead of during it; listener errors no longer propagate mid-operation

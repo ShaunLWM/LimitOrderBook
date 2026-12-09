@@ -114,8 +114,9 @@ export default class Matcher {
 	/**
 	 * Match a limit order, then rest any remainder (GTC). When `ownsQuote` is true the caller
 	 * created `quote` internally, so an unmatched order can rest as-is without being copied.
+	 * A partially filled remainder gets a new ID unless `keepId` is true.
 	 */
-	executeLimit(quote: Quote, timeInForce: TimeInForce, now: number, ownsQuote = false) {
+	executeLimit(quote: Quote, timeInForce: TimeInForce, now: number, ownsQuote = false, keepId = false) {
 		const trades: TransactionRecord[] = [];
 		const { side, price } = quote;
 		const contra = this.contraTree(side);
@@ -141,10 +142,31 @@ export default class Matcher {
 			orderInBook =
 				ownsQuote && !matched
 					? quote
-					: { ...quote, orderId: matched ? this.generateId() : quote.orderId, quantity: remaining };
+					: { ...quote, orderId: matched && !keepId ? this.generateId() : quote.orderId, quantity: remaining };
 			(isBid ? this.book.bids : this.book.asks).insertOrder(orderInBook);
 		}
 
 		return { trades, orderInBook };
+	}
+
+	/**
+	 * Apply a modification to a resting order on `tree`. A new price that crosses the opposite
+	 * side cancels the order and resubmits it as a GTC limit order under the same ID, so it
+	 * trades instead of leaving the book crossed.
+	 */
+	modify(tree: OrderTree, update: Quote): { trades: TransactionRecord[]; orderInBook: Quote | null } {
+		const order = tree.getOrder(update.orderId);
+		if (order === undefined) throw new Error("Order does not exist");
+		const best = this.contraTree(update.side).bestPrice();
+		const crosses =
+			update.price !== order.price &&
+			best !== null &&
+			(update.side === "bid" ? update.price >= best : update.price <= best);
+		if (!crosses) {
+			tree.updateOrder(update);
+			return { trades: [], orderInBook: update };
+		}
+		tree.removeOrder(order);
+		return this.executeLimit(update, "GTC", update.time, true, true);
 	}
 }

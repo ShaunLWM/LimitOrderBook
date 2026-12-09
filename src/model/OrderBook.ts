@@ -179,15 +179,25 @@ export default class OrderBook {
 		this.settle();
 	}
 
-	/** Modify an existing order's price/quantity. No-op if the order does not exist. */
-	modifyOrder(orderId: string, orderUpdate: Quote) {
+	/**
+	 * Modify a resting order's price or quantity. A new price that crosses the spread trades
+	 * immediately and any remainder rests under the same ID. Returns null (and does nothing)
+	 * if the order does not exist.
+	 */
+	modifyOrder(orderId: string, orderUpdate: Quote): { trades: TransactionRecord[]; orderInBook: Quote | null } | null {
 		assertSide(orderUpdate.side, "modifyOrder()");
 		const tree = orderUpdate.side === "bid" ? this.bids : this.asks;
-		if (!tree.orderExists(orderId)) return;
+		if (!tree.orderExists(orderId)) return null;
 		assertQuantity(orderUpdate.quantity);
 		assertPrice(orderUpdate.price);
-		tree.updateOrder({ ...orderUpdate, orderId, time: this.now() });
+		let result: { trades: TransactionRecord[]; orderInBook: Quote | null };
+		try {
+			result = this.matcher.modify(tree, { ...orderUpdate, orderId, time: this.now() });
+		} catch (error) {
+			this.abort(error);
+		}
 		this.settle();
+		return result;
 	}
 
 	/** Total volume at a given price level. Returns 0 if the price level does not exist. */

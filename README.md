@@ -139,7 +139,7 @@ book.on("error", (err) => logger.error(err));
 |---|---|---|
 | `processOrder(quote)` | `{ trades, orderInBook }` | Submit a limit or market order |
 | `cancelOrder(side, orderId)` | `void` | Cancel an order by side and ID |
-| `modifyOrder(orderId, quote)` | `void` | Modify an existing order |
+| `modifyOrder(orderId, quote)` | `{ trades, orderInBook } \| null` | Modify a resting order; a new price that crosses the spread trades immediately and the remainder keeps its ID. `null` if the order does not exist |
 | `getBestBid()` | `number \| null` | Highest bid price |
 | `getBestAsk()` | `number \| null` | Lowest ask price |
 | `getWorstBid()` | `number \| null` | Lowest bid price |

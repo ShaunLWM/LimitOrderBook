@@ -99,6 +99,69 @@ describe("Edge Cases", () => {
 			expect(book.getOrderCount()).toBe(0);
 		});
 
+		describe("a new price that crosses the spread", () => {
+			const reprice = (orderId: string, quantity: number, price: number) =>
+				book.modifyOrder(orderId, { type: "limit", side: "bid", quantity, price, orderId, time: 0 });
+
+			beforeEach(() => {
+				book.processOrder({ type: "limit", side: "ask", quantity: 3, price: 10 });
+				book.processOrder({ type: "limit", side: "ask", quantity: 3, price: 11 });
+				book.processOrder({ type: "limit", side: "bid", quantity: 5, price: 5 });
+			});
+
+			it("trades and rests the remainder under the same ID", () => {
+				const result = reprice("3", 5, 10);
+				expect(result?.trades.map((t) => [t.party1.orderId, t.party2.orderId, t.price, t.quantity])).toEqual([
+					["1", "3", 10, 3],
+				]);
+				expect(result?.orderInBook).toMatchObject({ orderId: "3", price: 10, quantity: 2 });
+				expect(book.getOrder("3")).toMatchObject({ price: 10, quantity: 2 });
+				expect(book.getSpread()).toBe(1);
+				expect(book.tape.length).toBe(1);
+			});
+
+			it("returns no resting order when the modification fills completely", () => {
+				const result = reprice("3", 6, 11);
+				expect(result?.trades.map((t) => t.quantity)).toEqual([3, 3]);
+				expect(result?.orderInBook).toBeNull();
+				expect(book.getOrderCount()).toBe(0);
+			});
+
+			it("emits the cancel, the trades and the resting remainder", () => {
+				const events: string[] = [];
+				book.onAny((event) => events.push(String(event)));
+				reprice("3", 5, 10);
+				expect(events).toEqual([
+					"price:remove",
+					"order:remove",
+					"price:remove",
+					"order:remove",
+					"transaction:new",
+					"price:new",
+					"order:new",
+				]);
+			});
+
+			it("still updates in place when the new price does not cross", () => {
+				const result = reprice("3", 5, 9);
+				expect(result).toMatchObject({ trades: [], orderInBook: { orderId: "3", price: 9 } });
+				expect(book.getSpread()).toBe(1);
+			});
+		});
+
+		it("returns null for a non-existent order", () => {
+			expect(
+				book.modifyOrder("nonexistent", {
+					type: "limit",
+					side: "bid",
+					quantity: 5,
+					price: 100,
+					orderId: "nonexistent",
+					time: 0,
+				}),
+			).toBeNull();
+		});
+
 		it("should be a no-op for non-existent order", () => {
 			expect(() =>
 				book.modifyOrder("nonexistent", {
