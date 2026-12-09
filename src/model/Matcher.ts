@@ -1,5 +1,5 @@
 import type Denque from "denque";
-import type { EventEmitter2 } from "eventemitter2";
+import type { EventEmitter2 } from "../lib/Emitter.js";
 import { roundFloat } from "../lib/Helper.js";
 import type { IdGenerator, OrderSide, Quote, TimeInForce, TransactionRecord } from "../types/index.js";
 import type OrderList from "./OrderList.js";

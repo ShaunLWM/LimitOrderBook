@@ -1,4 +1,4 @@
-import type { EventEmitter2 } from "eventemitter2";
+import type { EventEmitter2 } from "../lib/Emitter.js";
 import PriceLadder from "../lib/PriceLadder.js";
 import type { OrderSide, Quote } from "../types/index.js";
 import Order from "./Order.js";

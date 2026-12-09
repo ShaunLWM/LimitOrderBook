@@ -1,5 +1,5 @@
 import Denque from "denque";
-import { EventEmitter2 } from "eventemitter2";
+import { EventEmitter2 } from "../lib/Emitter.js";
 import { defaultIdGenerator, getCurrentUnix, roundFloat } from "../lib/Helper.js";
 import { collectAscending, collectBestFirst, formatBook } from "../lib/Snapshot.js";
 import type {
