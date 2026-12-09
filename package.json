@@ -42,8 +42,7 @@
 	},
 	"dependencies": {
 		"denque": "^2.0.1",
-		"eventemitter2": "^6.4.9",
-		"sorted-btree": "^2.1.0"
+		"eventemitter2": "^6.4.9"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^1.9.0",

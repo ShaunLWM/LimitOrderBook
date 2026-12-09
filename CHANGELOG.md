@@ -16,13 +16,24 @@
 
 ### Fixed
 
+- `modifyOrder` with a new price removed the order twice, dropping other orders at the old price or throwing `Order does not exist`
+- `OrderTree.volume` was not reduced on partial fills
+- `OrderList.removeOrder` left stale head/tail links when emptying a list
 - `processMarketOrder` infinite loop when order quantity exceeds available liquidity
 - `modifyOrder` passing full Quote object to `orderExists` instead of orderId string
 
 ### Changed
 
+- Price levels are ordered by a chunked sorted array (`PriceLadder`) with an O(1) `Map` for level lookup, replacing the `sorted-btree` B+ tree; best-price access, level creation at the top of book and snapshots are O(1)/linear without tree traversal
+- Matching logic moved from `OrderBook` into `Matcher`
+- `OrderTree` constructor is now `(side, emitter)`; both trees share the book's single `EventEmitter2` instead of forwarding through `onAny`
+- `OrderTree.priceMap` (B+ tree) replaced by `OrderTree.levels` (`Map<number, OrderList>`); ordered traversal via `forEachLevelBestFirst` / `forEachLevelAscending`, plus `bestPrice()` / `worstPrice()` / `bestPriceList()`
+- All trades produced by one `processOrder` call share a single timestamp
+- `getDepth(0)` returns no levels
 - `OrderTree.depth` is now a computed getter over `priceMap.size` instead of a manually tracked field
 
 ### Removed
 
+- `sorted-btree` dependency
+- `OrderBook.setupListeners()` (trees emit on the shared emitter directly)
 - Dead `numOrders` field from `OrderTree` (redundant with `length` getter)

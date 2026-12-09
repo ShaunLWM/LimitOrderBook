@@ -61,7 +61,8 @@ describe("OrderBook - realistic trading", () => {
 						const idx = Math.floor(Math.random() * trackedOrders.length);
 						const order = trackedOrders[idx];
 						book.cancelOrder(order.side, order.orderId);
-						trackedOrders.splice(idx, 1);
+						trackedOrders[idx] = trackedOrders[trackedOrders.length - 1];
+						trackedOrders.pop();
 					}
 				} else if (roll < 0.95) {
 					const side = Math.random() < 0.5 ? "bid" : "ask";
@@ -183,7 +184,8 @@ describe("OrderBook - stress: 1M mixed operations", () => {
 						const idx = Math.floor(Math.random() * trackedOrders.length);
 						const order = trackedOrders[idx];
 						book.cancelOrder(order.side, order.orderId);
-						trackedOrders.splice(idx, 1);
+						trackedOrders[idx] = trackedOrders[trackedOrders.length - 1];
+						trackedOrders.pop();
 					}
 				} else if (roll < 0.95) {
 					const side = Math.random() < 0.5 ? "bid" : "ask";

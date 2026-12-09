@@ -76,6 +76,29 @@ describe("Edge Cases", () => {
 	});
 
 	describe("modifyOrder edge cases", () => {
+		it("keeps other orders at the old price when an order moves to a new price", () => {
+			const moved = book.processOrder({ type: "limit", side: "bid", quantity: 5, price: 100 }).orderInBook;
+			const stays = book.processOrder({ type: "limit", side: "bid", quantity: 7, price: 100 }).orderInBook;
+			if (!moved || !stays) throw new Error("expected resting orders");
+
+			book.modifyOrder(moved.orderId, { ...moved, price: 99 });
+
+			expect(book.getDepth()).toEqual({
+				bids: [
+					{ price: 100, volume: 7 },
+					{ price: 99, volume: 5 },
+				],
+				asks: [],
+			});
+			expect(book.getOrder(stays.orderId)?.price).toBe(100);
+			const { trades } = book.processOrder({ type: "limit", side: "ask", quantity: 12, price: 99 });
+			expect(trades.map((t) => [t.party1.orderId, t.price, t.quantity])).toEqual([
+				[stays.orderId, 100, 7],
+				[moved.orderId, 99, 5],
+			]);
+			expect(book.getOrderCount()).toBe(0);
+		});
+
 		it("should be a no-op for non-existent order", () => {
 			expect(() =>
 				book.modifyOrder("nonexistent", {

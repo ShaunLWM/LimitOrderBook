@@ -25,11 +25,7 @@ export default class Order {
 	}
 
 	updateQuantity(quantity: number, timestamp: number) {
-		if (
-			quantity > this.quantity &&
-			this.orderList.tailOrder !== null &&
-			this.orderList.tailOrder.toString() !== this.toString()
-		) {
+		if (quantity > this.quantity && this.orderList.tailOrder !== this) {
 			this.orderList.moveToTail(this);
 		}
 

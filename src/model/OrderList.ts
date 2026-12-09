@@ -25,14 +25,13 @@ export default class OrderList {
 	}
 
 	appendOrder(order: Order) {
-		if (this.length === 0) {
-			order.nextOrder = null;
-			order.prevOrder = null;
+		const tail = this.tailOrder;
+		order.nextOrder = null;
+		order.prevOrder = tail;
+		if (tail === null) {
 			this.headOrder = order;
-		} else if (this.tailOrder) {
-			order.prevOrder = this.tailOrder;
-			order.nextOrder = null;
-			this.tailOrder.nextOrder = order;
+		} else {
+			tail.nextOrder = order;
 		}
 
 		this.tailOrder = order;
@@ -43,18 +42,21 @@ export default class OrderList {
 	removeOrder(order: Order) {
 		this.volume = roundFloat(this.volume - order.quantity);
 		this.length -= 1;
-		if (this.length === 0) return;
 		const { nextOrder, prevOrder } = order;
-		if (nextOrder && prevOrder) {
-			nextOrder.prevOrder = prevOrder;
-			prevOrder.nextOrder = nextOrder;
-		} else if (nextOrder) {
-			nextOrder.prevOrder = null;
+		if (prevOrder === null) {
 			this.headOrder = nextOrder;
-		} else if (prevOrder) {
-			prevOrder.nextOrder = null;
-			this.tailOrder = prevOrder;
+		} else {
+			prevOrder.nextOrder = nextOrder;
 		}
+
+		if (nextOrder === null) {
+			this.tailOrder = prevOrder;
+		} else {
+			nextOrder.prevOrder = prevOrder;
+		}
+
+		order.nextOrder = null;
+		order.prevOrder = null;
 	}
 
 	moveToTail(order: Order) {
@@ -80,7 +82,6 @@ export default class OrderList {
 	toString() {
 		let str = "";
 		for (const element of this) {
-			if (element === null) break;
 			str += `Order: [${element.orderId}] Price - ${element.price}, Quantity - ${element.quantity}, Timestamp - ${element.time}\n`;
 		}
 

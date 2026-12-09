@@ -1,24 +1,33 @@
-import { EventEmitter2 } from "eventemitter2";
-import SortedBTree from "sorted-btree";
-import type { Quote } from "../types/index.js";
+import type { EventEmitter2 } from "eventemitter2";
+import PriceLadder from "../lib/PriceLadder.js";
+import type { OrderSide, Quote } from "../types/index.js";
 import Order from "./Order.js";
 import OrderList from "./OrderList.js";
 
-type BTreeType<K, V> = SortedBTree.default<K, V>;
-// biome-ignore lint/suspicious/noExplicitAny: CJS/ESM interop
-const BTree = ((SortedBTree as any).default ?? SortedBTree) as typeof SortedBTree.default;
+type LevelVisitor = (price: number, orderList: OrderList) => boolean;
 
+/**
+ * One side of the book. `levels` serves O(1) price lookups on the hot path; `ladder` keeps
+ * prices ordered and is only touched when a level is created or removed. Ladder keys are
+ * oriented (price for bids, -price for asks) so the best price is always the ladder's last key.
+ */
 export default class OrderTree {
-	priceMap: BTreeType<number, OrderList>;
+	readonly side: OrderSide;
+	levels: Map<number, OrderList>;
 	orderMap: Map<string, Order>;
 	volume: number;
 	emitter: EventEmitter2 | null;
+	private ladder: PriceLadder<OrderList>;
+	private dir: 1 | -1;
 
-	constructor(enableEvents = true) {
-		this.priceMap = new BTree<number, OrderList>(undefined, (a, b) => a - b);
+	constructor(side: OrderSide, emitter: EventEmitter2 | null = null) {
+		this.side = side;
+		this.dir = side === "bid" ? 1 : -1;
+		this.ladder = new PriceLadder<OrderList>();
+		this.levels = new Map();
 		this.orderMap = new Map();
 		this.volume = 0;
-		this.emitter = enableEvents ? new EventEmitter2({ wildcard: true, delimiter: ":" }) : null;
+		this.emitter = emitter;
 	}
 
 	get length(): number {
@@ -26,62 +35,52 @@ export default class OrderTree {
 	}
 
 	get depth(): number {
-		return this.priceMap.size;
+		return this.levels.size;
 	}
 
 	getPriceList(price: number): OrderList | null {
-		if (price === null) {
-			return null;
-		}
-
-		return this.priceMap.get(price) ?? null;
+		return this.levels.get(price) ?? null;
 	}
 
 	getOrder(orderId: string) {
 		return this.orderMap.get(orderId);
 	}
 
-	createPrice(price: number) {
-		this.priceMap.set(price, new OrderList());
+	createPrice(price: number): OrderList {
+		const orderList = new OrderList();
+		this.ladder.insert(price * this.dir, orderList);
+		this.levels.set(price, orderList);
 		this.emitter?.emit("price:new", { price });
+		return orderList;
 	}
 
 	removePrice(price: number) {
-		this.priceMap.delete(price);
+		this.ladder.delete(price * this.dir);
+		this.levels.delete(price);
 		this.emitter?.emit("price:remove", { price });
 	}
 
 	priceExists(price: number) {
-		return this.priceMap.has(price);
+		return this.levels.has(price);
 	}
 
 	orderExists(order: Quote | string) {
-		if (typeof order === "string") {
-			return this.orderMap.has(order);
-		}
-
-		return this.orderMap.has(order.orderId);
+		return this.orderMap.has(typeof order === "string" ? order : order.orderId);
 	}
 
-	insertOrder(quote: Quote) {
-		if (this.orderExists(quote)) {
-			this.removeOrderById(quote.orderId);
+	insertOrder(quote: Quote): Order {
+		const existing = this.orderMap.get(quote.orderId);
+		if (existing !== undefined) {
+			this.removeOrder(existing);
 		}
 
-		if (!this.priceMap.has(quote.price)) {
-			this.createPrice(quote.price);
-		}
-
-		const orderList = this.priceMap.get(quote.price);
-		if (!orderList) {
-			throw new Error("OrderList not found after createPrice");
-		}
-
+		const orderList = this.levels.get(quote.price) ?? this.createPrice(quote.price);
 		const order = new Order(quote, orderList);
 		orderList.appendOrder(order);
 		this.orderMap.set(order.orderId, order);
 		this.volume += order.quantity;
 		this.emitter?.emit("order:new", quote);
+		return order;
 	}
 
 	updateOrder(orderUpdate: Quote) {
@@ -90,22 +89,32 @@ export default class OrderTree {
 			throw new Error("Order does not exist");
 		}
 
-		const { quantity: originalQuantity } = order;
 		if (orderUpdate.price !== order.price) {
-			const orderList = this.priceMap.get(order.price);
-			if (orderList) {
-				orderList.removeOrder(order);
-				if (orderList.length === 0) {
-					this.removePrice(order.price);
-				}
-			}
 			this.insertOrder(orderUpdate);
 		} else {
+			const originalQuantity = order.quantity;
 			order.updateQuantity(orderUpdate.quantity, orderUpdate.time);
+			this.volume += order.quantity - originalQuantity;
 		}
 
-		this.volume += order.quantity - originalQuantity;
 		this.emitter?.emit("order:update", orderUpdate);
+	}
+
+	/** Reduce a resting order's quantity in place (partial fill). Keeps queue position. */
+	reduceOrder(order: Order, quantity: number) {
+		this.volume -= order.quantity - quantity;
+		order.updateQuantity(quantity, order.time);
+	}
+
+	removeOrder(order: Order) {
+		const { orderList } = order;
+		this.volume -= order.quantity;
+		orderList.removeOrder(order);
+		if (orderList.length === 0) {
+			this.removePrice(order.price);
+		}
+		this.orderMap.delete(order.orderId);
+		this.emitter?.emit("order:remove", order);
 	}
 
 	removeOrderById(orderId: string) {
@@ -113,55 +122,58 @@ export default class OrderTree {
 		if (!order) {
 			throw new Error("Order does not exist");
 		}
+		this.removeOrder(order);
+	}
 
-		this.volume -= order.quantity;
-		order.orderList.removeOrder(order);
-		if (order.orderList.length === 0) {
-			this.removePrice(order.price);
-		}
-		this.orderMap.delete(orderId);
-		this.emitter?.emit("order:remove", order);
+	/** Best price: highest bid or lowest ask. */
+	bestPrice(): number | null {
+		const key = this.ladder.last();
+		return key === null ? null : key * this.dir;
+	}
+
+	/** Worst price: lowest bid or highest ask. */
+	worstPrice(): number | null {
+		const key = this.ladder.first();
+		return key === null ? null : key * this.dir;
+	}
+
+	bestPriceList(): OrderList | null {
+		return this.ladder.lastValue() ?? null;
 	}
 
 	maxPrice(): number | null {
-		if (this.depth > 0) {
-			return this.priceMap.maxKey() ?? null;
-		}
-
-		return null;
+		return this.dir === 1 ? this.bestPrice() : this.worstPrice();
 	}
 
 	minPrice(): number | null {
-		if (this.depth > 0) {
-			return this.priceMap.minKey() ?? null;
-		}
-
-		return null;
+		return this.dir === 1 ? this.worstPrice() : this.bestPrice();
 	}
 
 	maxPriceList() {
-		const maxPrice = this.maxPrice();
-		if (maxPrice !== null) {
-			return this.getPriceList(maxPrice);
-		}
-
-		return null;
+		const price = this.maxPrice();
+		return price === null ? null : (this.levels.get(price) ?? null);
 	}
 
 	minPriceList() {
-		const minPrice = this.minPrice();
-		if (minPrice !== null) {
-			return this.getPriceList(minPrice);
-		}
-
-		return null;
+		const price = this.minPrice();
+		return price === null ? null : (this.levels.get(price) ?? null);
 	}
 
 	getPrice(price: number) {
-		if (this.depth > 0) {
-			return this.getPriceList(price);
-		}
+		return this.getPriceList(price);
+	}
 
-		return null;
+	/** Visit levels from best to worst price. Stops when the visitor returns true. */
+	forEachLevelBestFirst(visit: LevelVisitor) {
+		const dir = this.dir;
+		this.ladder.forEachDescending((key, orderList) => visit(key * dir, orderList));
+	}
+
+	/** Visit levels in ascending price order. Stops when the visitor returns true. */
+	forEachLevelAscending(visit: LevelVisitor) {
+		const dir = this.dir;
+		const walk = (key: number, orderList: OrderList) => visit(key * dir, orderList);
+		if (dir === 1) this.ladder.forEachAscending(walk);
+		else this.ladder.forEachDescending(walk);
 	}
 }

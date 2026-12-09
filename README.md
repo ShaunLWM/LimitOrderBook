@@ -5,7 +5,7 @@
 
 A high-performance Limit Order Book for TypeScript/JavaScript.
 
-Ported from [OrderBook](https://github.com/dyn4mik3/OrderBook), rewritten with a B+ tree core, native number arithmetic, and optional event emission.
+Ported from [OrderBook](https://github.com/dyn4mik3/OrderBook), rewritten with a chunked sorted price ladder, O(1) price-level lookup, native number arithmetic, and optional event emission.
 
 ## Install
 
@@ -140,15 +140,20 @@ import type {
 
 ## Performance
 
-Benchmarked on Apple Silicon (Node.js 22):
+Benchmarked on Apple Silicon (Node.js 24), events disabled unless noted:
 
 | Scenario | Ops | Time |
 |---|---|---|
-| 10K mixed operations | 10,000 | ~5ms |
-| 10K insert-only | 10,000 | ~7ms |
-| 100K inserts into 50K price levels | 100,000 | ~159ms |
-| 500K insert then cancel all | 1,000,000 | ~364ms |
-| 1M match-heavy (90% crossing) | 1,000,000 | ~574ms |
+| 10K mixed operations | 10,000 | ~2.2ms |
+| 10K insert-only | 10,000 | ~2.6ms |
+| 100K inserts into 50K price levels | 100,000 | ~72ms |
+| 500K insert then cancel all | 1,000,000 | ~192ms |
+| 1M match-heavy (90% crossing) | 1,000,000 | ~310ms |
+| 1M mixed ops on pre-populated book | 1,000,000 | ~405ms |
+| 500K distinct levels, random cancel | 1,000,000 | ~961ms |
+| 1M resting orders swept by market orders | 1,010,000 | ~575ms |
+| 200K orders with an event listener | 200,000 | ~111ms |
+| `getSimpleBook` on 200 levels | 1,000 calls | ~1.1ms |
 
 Run benchmarks yourself:
 
