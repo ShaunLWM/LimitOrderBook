@@ -52,18 +52,21 @@ export default class Matcher<Id extends OrderId> {
 			const makerId = head.orderId;
 			const diff = roundFloat(head.quantity - remaining);
 			let traded: number;
-			if (diff > 0) {
-				traded = remaining;
-				remaining = 0;
-				tree.reduceOrder(head, diff);
-			} else if (diff === 0) {
-				traded = Math.min(head.quantity, remaining);
-				remaining = 0;
-				tree.removeOrder(head);
-			} else {
-				traded = head.quantity;
-				remaining = roundFloat(remaining - traded);
-				tree.removeOrder(head);
+			switch (Math.sign(diff)) {
+				case 1:
+					traded = remaining;
+					remaining = 0;
+					tree.reduceOrder(head, diff);
+					break;
+				case 0:
+					traded = Math.min(head.quantity, remaining);
+					remaining = 0;
+					tree.removeOrder(head);
+					break;
+				default:
+					traded = head.quantity;
+					remaining = roundFloat(remaining - traded);
+					tree.removeOrder(head);
 			}
 
 			const trade: TransactionRecord<Id> = {

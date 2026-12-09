@@ -131,6 +131,10 @@ export default class PriceLadder<V> {
 		}
 		chunk.len = lastIdx;
 		this.size -= 1;
+		if (this.size === 0) {
+			this.slots = [];
+			this.freeSlots = [];
+		}
 
 		if (lastIdx === 0) {
 			this.chunks.splice(ci, 1);
