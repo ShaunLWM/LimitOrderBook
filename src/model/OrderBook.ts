@@ -1,7 +1,18 @@
 import Denque from "denque";
 import { EventEmitter2 } from "../lib/Emitter.js";
-import { defaultIdGenerator, getCurrentUnix, roundFloat } from "../lib/Helper.js";
+import EventQueue from "../lib/EventQueue.js";
+import { createIdGenerator, getCurrentUnix, roundFloat } from "../lib/Helper.js";
 import { collectAscending, collectBestFirst, formatBook } from "../lib/Snapshot.js";
+import {
+	assertLimitOrder,
+	assertMarketOrder,
+	assertOrder,
+	assertPrice,
+	assertQuantity,
+	assertSide,
+	assertTapeLength,
+	assertTimeInForce,
+} from "../lib/Validation.js";
 import type {
 	IdGenerator,
 	OrderBookOptions,
@@ -23,18 +34,36 @@ export default class OrderBook {
 	asks: OrderTree;
 	emitter: EventEmitter2 | null;
 	private generateId: IdGenerator;
+	private events: EventQueue | null;
 	private matcher: Matcher;
 
-	/** @param options.enableEvents Enable event emission (default: true). Set false for max throughput. */
-	/** @param options.idGenerator Custom ID generator function (default: monotonic counter). */
+	/**
+	 * @param options.enableEvents Enable event emission (default: true). Set false for max throughput.
+	 * @param options.idGenerator Custom ID generator function (default: per-book monotonic counter).
+	 * @param options.maxTapeLength Keep at most this many trades on the tape (default: unbounded).
+	 */
 	constructor(options?: OrderBookOptions) {
 		const enableEvents = options?.enableEvents ?? true;
-		this.generateId = options?.idGenerator ?? defaultIdGenerator;
+		const maxTapeLength = options?.maxTapeLength ?? Number.POSITIVE_INFINITY;
+		assertTapeLength(maxTapeLength);
+		this.generateId = options?.idGenerator ?? createIdGenerator();
 		this.tape = new Denque<TransactionRecord>();
 		this.emitter = enableEvents ? new EventEmitter2({ wildcard: true, delimiter: ":" }) : null;
-		this.bids = new OrderTree("bid", this.emitter);
-		this.asks = new OrderTree("ask", this.emitter);
-		this.matcher = new Matcher(this, this.generateId);
+		this.events = enableEvents ? new EventQueue() : null;
+		this.bids = new OrderTree("bid", this.events);
+		this.asks = new OrderTree("ask", this.events);
+		this.matcher = new Matcher(this, this.generateId, this.events, maxTapeLength);
+	}
+
+	/** Deliver the events queued by the operation that just finished. */
+	private settle() {
+		this.events?.drain(this.emitter);
+	}
+
+	/** Deliver events for the work a failed operation completed, then rethrow its error. */
+	private abort(error: unknown): never {
+		this.events?.drainQuietly(this.emitter);
+		throw error;
 	}
 
 	on(event: string, listener: (...args: unknown[]) => void) {
@@ -56,51 +85,72 @@ export default class OrderBook {
 		return this;
 	}
 
-	/** Submit a limit or market order. Limit orders support timeInForce: GTC (default), IOC, or FOK. */
-	processOrder(qte: OrderQuote) {
-		if (qte.quantity <= 0) {
-			throw new Error("quantity must be greater than 0");
+	/**
+	 * Submit a limit or market order. Limit orders support timeInForce: GTC (default), IOC, or FOK.
+	 * Invalid input throws before an ID is generated or the book changes.
+	 */
+	processOrder(qte: OrderQuote): { trades: TransactionRecord[]; orderInBook: Quote | null } {
+		assertOrder(qte);
+		const quote: Quote = { ...qte, time: getCurrentUnix(), orderId: this.generateId() };
+		let result: { trades: TransactionRecord[]; orderInBook: Quote | null };
+		try {
+			result =
+				quote.type === "market"
+					? { trades: this.matcher.executeMarket(quote, quote.time), orderInBook: null }
+					: this.matcher.executeLimit(quote, quote.timeInForce ?? "GTC", quote.time, true);
+		} catch (error) {
+			this.abort(error);
 		}
-
-		const quote: Quote = {
-			...qte,
-			time: getCurrentUnix(),
-			orderId: this.generateId(),
-		};
-
-		switch (quote.type) {
-			case "market":
-				return { trades: this.matcher.executeMarket(quote, quote.time), orderInBook: null };
-			case "limit":
-				return this.matcher.executeLimit(quote, quote.timeInForce ?? "GTC", quote.time, true);
-			default:
-				throw new Error(`orderType for processOrder() is neither 'market' or 'limit'`);
-		}
+		this.settle();
+		return result;
 	}
 
 	processOrderList(side: OrderSide, orderList: OrderList | null, quantityStillToTrade: number, quote: Quote) {
 		const trades: TransactionRecord[] = [];
-		const quantityToTrade =
-			orderList === null
-				? quantityStillToTrade
-				: this.matcher.matchLevel(
-						side === "bid" ? this.bids : this.asks,
-						orderList,
-						quantityStillToTrade,
-						side,
-						quote.orderId,
-						getCurrentUnix(),
-						trades,
-					);
+		if (orderList === null) return { trades, quantityToTrade: quantityStillToTrade };
+		let quantityToTrade: number;
+		try {
+			const tree = side === "bid" ? this.bids : this.asks;
+			const now = getCurrentUnix();
+			quantityToTrade = this.matcher.matchLevel(
+				tree,
+				orderList,
+				quantityStillToTrade,
+				side,
+				quote.orderId,
+				now,
+				trades,
+			);
+		} catch (error) {
+			this.abort(error);
+		}
+		this.settle();
 		return { trades, quantityToTrade };
 	}
 
 	processMarketOrder(quote: Quote) {
-		return { trades: this.matcher.executeMarket(quote, getCurrentUnix()) };
+		assertMarketOrder(quote);
+		let trades: TransactionRecord[];
+		try {
+			trades = this.matcher.executeMarket(quote, getCurrentUnix());
+		} catch (error) {
+			this.abort(error);
+		}
+		this.settle();
+		return { trades };
 	}
 
 	processLimitOrder(quote: Quote, timeInForce: TimeInForce = "GTC") {
-		return this.matcher.executeLimit(quote, timeInForce, getCurrentUnix());
+		assertLimitOrder(quote);
+		assertTimeInForce(timeInForce);
+		let result: { trades: TransactionRecord[]; orderInBook: Quote | null };
+		try {
+			result = this.matcher.executeLimit(quote, timeInForce, getCurrentUnix());
+		} catch (error) {
+			this.abort(error);
+		}
+		this.settle();
+		return result;
 	}
 
 	/** Cancel an order by side and ID. No-op if the order does not exist. */
@@ -121,33 +171,18 @@ export default class OrderBook {
 			default:
 				throw new Error("cancelOrder given neither 'bid' nor 'ask'");
 		}
+		this.settle();
 	}
 
 	/** Modify an existing order's price/quantity. No-op if the order does not exist. */
 	modifyOrder(orderId: string, orderUpdate: Quote) {
-		const { side } = orderUpdate;
-		const updated: Quote = {
-			...orderUpdate,
-			orderId,
-			time: getCurrentUnix(),
-		};
-
-		switch (side) {
-			case "bid":
-				if (this.bids.orderExists(orderId)) {
-					this.bids.updateOrder(updated);
-				}
-				break;
-
-			case "ask":
-				if (this.asks.orderExists(orderId)) {
-					this.asks.updateOrder(updated);
-				}
-				break;
-
-			default:
-				throw new Error(`modifyOrder() given neither "bid" nor "ask"`);
-		}
+		assertSide(orderUpdate.side, "modifyOrder()");
+		assertQuantity(orderUpdate.quantity);
+		assertPrice(orderUpdate.price);
+		const tree = orderUpdate.side === "bid" ? this.bids : this.asks;
+		if (!tree.orderExists(orderId)) return;
+		tree.updateOrder({ ...orderUpdate, orderId, time: getCurrentUnix() });
+		this.settle();
 	}
 
 	/** Total volume at a given price level. Returns 0 if the price level does not exist. */
@@ -205,29 +240,10 @@ export default class OrderBook {
 
 	/** Look up an order by ID. Returns the order as a Quote, or null if not found. */
 	getOrder(orderId: string): Quote | null {
-		const bidOrder = this.bids.getOrder(orderId);
-		if (bidOrder) {
-			return {
-				type: "limit",
-				side: "bid",
-				quantity: bidOrder.quantity,
-				price: bidOrder.price,
-				orderId: bidOrder.orderId,
-				time: bidOrder.time,
-			};
-		}
-		const askOrder = this.asks.getOrder(orderId);
-		if (askOrder) {
-			return {
-				type: "limit",
-				side: "ask",
-				quantity: askOrder.quantity,
-				price: askOrder.price,
-				orderId: askOrder.orderId,
-				time: askOrder.time,
-			};
-		}
-		return null;
+		const order = this.bids.getOrder(orderId) ?? this.asks.getOrder(orderId);
+		if (order === undefined) return null;
+		const { side, quantity, price, time } = order;
+		return { type: "limit", side, quantity, price, orderId, time };
 	}
 
 	/** Total number of resting orders in the book. */

@@ -52,4 +52,6 @@ export type IdGenerator = () => string;
 export type OrderBookOptions = {
 	enableEvents?: boolean;
 	idGenerator?: IdGenerator;
+	/** Keep at most this many trades on the tape, dropping the oldest. Default: unbounded. */
+	maxTapeLength?: number;
 };

@@ -13,6 +13,9 @@
 - Time-in-force support for limit orders: `GTC` (default), `IOC`, `FOK`
 - JSDoc comments on all public OrderBook methods
 - Comprehensive test coverage: API methods, TIF orders, edge cases, events
+- `createIdGenerator(start?)` — the default ID counter, seedable so a restored book can continue numbering
+- `maxTapeLength` option — cap `book.tape` to the most recent trades
+- `error` event — receives errors thrown by other listeners
 
 ### Fixed
 
@@ -23,19 +26,27 @@
 - `OrderList.removeOrder` left stale head/tail links when emptying a list
 - `processMarketOrder` infinite loop when order quantity exceeds available liquidity
 - `modifyOrder` passing full Quote object to `orderExists` instead of orderId string
+- A throwing listener could leave the book half-updated (maker order removed, trade missing from the tape)
+- `NaN` prices were inserted into the price ladder and corrupted level order; `NaN` quantities were silently dropped
+- Invalid side or type consumed an ID before throwing
 
 ### Changed
 
 - Price levels are ordered by a chunked sorted array (`PriceLadder`) with an O(1) `Map` for level lookup, replacing the `sorted-btree` B+ tree; best-price access, level creation at the top of book and snapshots are O(1)/linear without tree traversal
 - Matching logic moved from `OrderBook` into `Matcher`
-- `OrderTree` constructor is now `(side, emitter)`; both trees share the book's single `EventEmitter2` instead of forwarding through `onAny`
+- Both trees share the book's single event pipeline instead of forwarding through `onAny`
 - `OrderTree.priceMap` (B+ tree) replaced by `OrderTree.levels` (`Map<number, OrderList>`); ordered traversal via `forEachLevelBestFirst` / `forEachLevelAscending`, plus `bestPrice()` / `worstPrice()` / `bestPriceList()`
 - All trades produced by one `processOrder` call share a single timestamp
 - `getDepth(0)` returns no levels
+- **Breaking:** order input is validated before an ID is generated. Non-finite quantities (including `Infinity` on market orders) and non-finite limit prices throw; an unknown `timeInForce` throws instead of behaving like `IOC`; `modifyOrder` rejects invalid price, quantity and side
+- **Breaking:** the default ID counter is per book; two books no longer share one sequence
+- **Breaking:** events are delivered after the operation completes instead of during it; listener errors no longer propagate mid-operation
+- `OrderTree` constructor is now `(side, events)` and pushes to the book's event queue; `OrderTree.emitter` replaced by `OrderTree.events`
+- A trade's ID is generated before the maker order is touched, so a throwing `idGenerator` leaves that level intact
 - `OrderTree.depth` is now a computed getter over `priceMap.size` instead of a manually tracked field
 
 ### Removed
 
 - `sorted-btree` dependency
-- `OrderBook.setupListeners()` (trees emit on the shared emitter directly)
+- `OrderBook.setupListeners()` (trees push to the shared event queue directly)
 - Dead `numOrders` field from `OrderTree` (redundant with `length` getter)

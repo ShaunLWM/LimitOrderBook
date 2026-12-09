@@ -1,5 +1,5 @@
 import type Denque from "denque";
-import type { EventEmitter2 } from "../lib/Emitter.js";
+import type EventQueue from "../lib/EventQueue.js";
 import { roundFloat } from "../lib/Helper.js";
 import type { IdGenerator, OrderSide, Quote, TimeInForce, TransactionRecord } from "../types/index.js";
 import type OrderList from "./OrderList.js";
@@ -10,17 +10,20 @@ type BookState = {
 	bids: OrderTree;
 	asks: OrderTree;
 	tape: Denque<TransactionRecord>;
-	emitter: EventEmitter2 | null;
 };
 
 /** Price-time priority matching against the resting book. */
 export default class Matcher {
 	private book: BookState;
 	private generateId: IdGenerator;
+	private events: EventQueue | null;
+	private maxTapeLength: number;
 
-	constructor(book: BookState, generateId: IdGenerator) {
+	constructor(book: BookState, generateId: IdGenerator, events: EventQueue | null, maxTapeLength: number) {
 		this.book = book;
 		this.generateId = generateId;
+		this.events = events;
+		this.maxTapeLength = maxTapeLength;
 	}
 
 	/**
@@ -36,13 +39,15 @@ export default class Matcher {
 		now: number,
 		trades: TransactionRecord[],
 	): number {
-		const { tape, emitter } = this.book;
+		const { tape } = this.book;
+		const { events, maxTapeLength } = this;
 		const takerSide: OrderSide = makerSide === "ask" ? "bid" : "ask";
 		let remaining = quantity;
 		while (remaining > 0) {
 			const head = orderList.headOrder;
 			if (head === null) break;
 
+			const txId = this.generateId();
 			const price = head.price;
 			const makerId = head.orderId;
 			const diff = roundFloat(head.quantity - remaining);
@@ -58,7 +63,7 @@ export default class Matcher {
 			}
 
 			const trade: TransactionRecord = {
-				txId: this.generateId(),
+				txId,
 				time: now,
 				price,
 				quantity: traded,
@@ -66,29 +71,22 @@ export default class Matcher {
 				party2: { orderId: takerId, side: takerSide },
 			};
 
-			emitter?.emit("transaction:new", trade);
-			tape.push(trade);
+			events?.push("transaction:new", trade);
+			if (tape.push(trade) > maxTapeLength) tape.shift();
 			trades.push(trade);
 		}
 
 		return remaining;
 	}
 
-	/** The resting side an incoming order on `side` trades against. */
-	private contraTree(side: OrderSide, caller: string): OrderTree {
-		switch (side) {
-			case "bid":
-				return this.book.asks;
-			case "ask":
-				return this.book.bids;
-			default:
-				throw new Error(`${caller} given neither "bid" nor "ask"`);
-		}
+	/** The resting side an incoming order on `side` trades against. Callers validate `side`. */
+	private contraTree(side: OrderSide): OrderTree {
+		return side === "bid" ? this.book.asks : this.book.bids;
 	}
 
 	executeMarket(quote: Quote, now: number): TransactionRecord[] {
 		const trades: TransactionRecord[] = [];
-		const contra = this.contraTree(quote.side, "processMarketOrder()");
+		const contra = this.contraTree(quote.side);
 		let remaining = quote.quantity;
 		let level = contra.bestPriceList();
 		while (remaining > 0 && level !== null) {
@@ -116,7 +114,7 @@ export default class Matcher {
 	executeLimit(quote: Quote, timeInForce: TimeInForce, now: number, ownsQuote = false) {
 		const trades: TransactionRecord[] = [];
 		const { side, price } = quote;
-		const contra = this.contraTree(side, "processLimitOrder()");
+		const contra = this.contraTree(side);
 		const isBid = side === "bid";
 		let orderInBook: Quote | null = null;
 		let remaining = quote.quantity;

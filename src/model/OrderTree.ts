@@ -1,4 +1,4 @@
-import type { EventEmitter2 } from "../lib/Emitter.js";
+import type EventQueue from "../lib/EventQueue.js";
 import PriceLadder from "../lib/PriceLadder.js";
 import type { OrderSide, Quote } from "../types/index.js";
 import Order from "./Order.js";
@@ -16,18 +16,18 @@ export default class OrderTree {
 	levels: Map<number, OrderList>;
 	orderMap: Map<string, Order>;
 	volume: number;
-	emitter: EventEmitter2 | null;
+	events: EventQueue | null;
 	private ladder: PriceLadder<OrderList>;
 	private dir: 1 | -1;
 
-	constructor(side: OrderSide, emitter: EventEmitter2 | null = null) {
+	constructor(side: OrderSide, events: EventQueue | null = null) {
 		this.side = side;
 		this.dir = side === "bid" ? 1 : -1;
 		this.ladder = new PriceLadder<OrderList>();
 		this.levels = new Map();
 		this.orderMap = new Map();
 		this.volume = 0;
-		this.emitter = emitter;
+		this.events = events;
 	}
 
 	get length(): number {
@@ -50,14 +50,14 @@ export default class OrderTree {
 		const orderList = new OrderList();
 		this.ladder.insert(price * this.dir, orderList);
 		this.levels.set(price, orderList);
-		this.emitter?.emit("price:new", { price });
+		this.events?.push("price:new", { price });
 		return orderList;
 	}
 
 	removePrice(price: number) {
 		this.ladder.delete(price * this.dir);
 		this.levels.delete(price);
-		this.emitter?.emit("price:remove", { price });
+		this.events?.push("price:remove", { price });
 	}
 
 	priceExists(price: number) {
@@ -79,7 +79,7 @@ export default class OrderTree {
 		orderList.appendOrder(order);
 		this.orderMap.set(order.orderId, order);
 		this.volume += order.quantity;
-		this.emitter?.emit("order:new", quote);
+		this.events?.push("order:new", quote);
 		return order;
 	}
 
@@ -97,7 +97,7 @@ export default class OrderTree {
 			this.volume += order.quantity - originalQuantity;
 		}
 
-		this.emitter?.emit("order:update", orderUpdate);
+		this.events?.push("order:update", orderUpdate);
 	}
 
 	/** Reduce a resting order's quantity in place (partial fill). Keeps queue position. */
@@ -114,7 +114,7 @@ export default class OrderTree {
 			this.removePrice(order.price);
 		}
 		this.orderMap.delete(order.orderId);
-		this.emitter?.emit("order:remove", order);
+		this.events?.push("order:remove", order);
 	}
 
 	removeOrderById(orderId: string) {

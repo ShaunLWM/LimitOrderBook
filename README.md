@@ -60,7 +60,8 @@ book.getVolumeAtPrice("bid", 100.50);
 ```typescript
 const book = new OrderBook({
   enableEvents: false,    // disable events for max performance (default: true)
-  idGenerator: () => myCustomId(), // custom ID generator (default: monotonic counter)
+  idGenerator: () => myCustomId(), // custom ID generator (default: per-book monotonic counter)
+  maxTapeLength: 10_000,  // keep only the most recent trades on book.tape (default: unbounded)
 });
 ```
 
@@ -70,7 +71,7 @@ When `true` (default), the order book emits events via EventEmitter2. Set to `fa
 
 ### `idGenerator`
 
-By default, order and transaction IDs are generated using a fast monotonic counter (`"1"`, `"2"`, `"3"`, ...). Provide a custom function to use UUIDs, snowflake IDs, or any other scheme:
+By default, order and transaction IDs come from a monotonic counter owned by each book (`"1"`, `"2"`, `"3"`, ...). Provide a custom function to use UUIDs, snowflake IDs, or any other scheme:
 
 ```typescript
 import { randomUUID } from "node:crypto";
@@ -79,6 +80,22 @@ const book = new OrderBook({
   idGenerator: () => randomUUID(),
 });
 ```
+
+`createIdGenerator(start)` returns the default counter starting after `start`, so a restored book can continue numbering without collisions:
+
+```typescript
+import { OrderBook, createIdGenerator } from "lob.js";
+
+const book = new OrderBook({ idGenerator: createIdGenerator(lastIssuedId) });
+```
+
+### `maxTapeLength`
+
+`book.tape` keeps every trade by default, which grows without bound in a long-running process. Set `maxTapeLength` to keep only the most recent trades (`0` keeps none). Trades are still returned from `processOrder` and emitted as `transaction:new`.
+
+## Validation
+
+Invalid input throws before an ID is generated or the book changes: quantities must be finite and greater than 0, limit prices must be finite (zero and negative prices are allowed), `side` must be `"bid"` or `"ask"`, `type` must be `"limit"` or `"market"`, and `timeInForce` must be `GTC`, `IOC` or `FOK`. `modifyOrder` applies the same checks to the new price and quantity.
 
 ## Events
 
@@ -101,6 +118,14 @@ book.on("transaction:new", (trade) => {
 book.onAny((event, data) => {
   console.log(event, data);
 });
+```
+
+Events are queued while an operation changes the book and delivered once it has finished, so a listener always sees a consistent book and may call `processOrder`, `cancelOrder` or `modifyOrder` itself. Events from such nested calls are delivered after the outer operation's events, in the order the changes happened.
+
+A throwing listener cannot leave the book half-updated. Its error is passed to `error` listeners when any are registered; otherwise the first error is rethrown after all events have been delivered (the operation itself has completed). A throwing listener still prevents later listeners of the same event from running. Wildcard listeners that match `error` (`"*"`, `"**"`) count as `error` listeners; `onAny` does not.
+
+```typescript
+book.on("error", (err) => logger.error(err));
 ```
 
 ## API
