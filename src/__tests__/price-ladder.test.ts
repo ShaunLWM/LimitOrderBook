@@ -54,6 +54,7 @@ describe("PriceLadder", () => {
 		const rnd = mulberry32(1234);
 		const ladder = new PriceLadder<string>();
 		const reference = new Set<number>();
+		let mismatches = 0;
 
 		for (let round = 0; round < 6; round++) {
 			const growing = round % 2 === 0;
@@ -65,11 +66,12 @@ describe("PriceLadder", () => {
 						ladder.insert(key, `v${key}`);
 					}
 				} else {
-					expect(ladder.delete(key)).toBe(reference.delete(key));
+					if (ladder.delete(key) !== reference.delete(key)) mismatches++;
 				}
 			}
 
 			const sorted = [...reference].sort((a, b) => a - b);
+			expect(mismatches).toBe(0);
 			expect(ladder.size).toBe(sorted.length);
 			expect(ascending(ladder)).toEqual(sorted);
 			expect(descending(ladder)).toEqual([...sorted].reverse());
