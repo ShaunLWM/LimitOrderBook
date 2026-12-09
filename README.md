@@ -62,6 +62,7 @@ const book = new OrderBook({
   enableEvents: false,    // disable events for max performance (default: true)
   idGenerator: () => myCustomId(), // custom ID generator (default: per-book monotonic counter)
   maxTapeLength: 10_000,  // keep only the most recent trades on book.tape (default: unbounded)
+  clock: () => simTime,   // timestamp source in ms for orders and trades (default: Date.now)
 });
 ```
 
@@ -92,6 +93,10 @@ const book = new OrderBook({ idGenerator: createIdGenerator(lastIssuedId) });
 ### `maxTapeLength`
 
 `book.tape` keeps every trade by default, which grows without bound in a long-running process. Set `maxTapeLength` to keep only the most recent trades (`0` keeps none). Trades are still returned from `processOrder` and emitted as `transaction:new`.
+
+### `clock`
+
+Orders, modifications and trades are stamped with `Date.now()` by default. Pass `clock` to use another time source, such as simulated time in a backtest so replays produce identical timestamps.
 
 ## Validation
 

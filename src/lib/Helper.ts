@@ -1,7 +1,5 @@
 import type { IdGenerator } from "../types/index.js";
 
-export const getCurrentUnix = () => Date.now();
-
 /**
  * Monotonic string IDs starting after `start`. Pass the highest ID already issued (for example
  * after restoring a book) to continue numbering without collisions.

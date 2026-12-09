@@ -54,4 +54,6 @@ export type OrderBookOptions = {
 	idGenerator?: IdGenerator;
 	/** Keep at most this many trades on the tape, dropping the oldest. Default: unbounded. */
 	maxTapeLength?: number;
+	/** Timestamp source for orders and trades, in milliseconds. Default: `Date.now`. */
+	clock?: () => number;
 };

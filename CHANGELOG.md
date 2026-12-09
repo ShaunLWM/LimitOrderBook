@@ -16,6 +16,7 @@
 - `createIdGenerator(start?)` — the default ID counter, seedable so a restored book can continue numbering
 - `maxTapeLength` option — cap `book.tape` to the most recent trades
 - `error` event — receives errors thrown by other listeners
+- `clock` option — inject the timestamp source (default `Date.now`)
 
 ### Fixed
 
@@ -44,6 +45,7 @@
 - `OrderTree` constructor is now `(side, events)` and pushes to the book's event queue; `OrderTree.emitter` replaced by `OrderTree.events`
 - A trade's ID is generated before the maker order is touched, so a throwing `idGenerator` leaves that level intact
 - Events nobody listens to are dropped before reaching `EventEmitter2`; listener presence is cached per event name and invalidated whenever a listener is added or removed (about 15% faster with events enabled and no listeners)
+- `getCurrentUnix` helper removed from `lib/Helper` (internal)
 - `OrderTree.depth` is now a computed getter over `priceMap.size` instead of a manually tracked field
 
 ### Removed

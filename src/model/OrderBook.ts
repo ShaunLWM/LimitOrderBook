@@ -1,7 +1,7 @@
 import Denque from "denque";
 import { BookEmitter, type EventEmitter2 } from "../lib/Emitter.js";
 import EventQueue from "../lib/EventQueue.js";
-import { createIdGenerator, getCurrentUnix, roundFloat } from "../lib/Helper.js";
+import { createIdGenerator, roundFloat } from "../lib/Helper.js";
 import { collectAscending, collectBestFirst, formatBook } from "../lib/Snapshot.js";
 import {
 	assertLimitOrder,
@@ -34,6 +34,7 @@ export default class OrderBook {
 	asks: OrderTree;
 	emitter: EventEmitter2 | null;
 	private generateId: IdGenerator;
+	private now: () => number;
 	private events: EventQueue | null;
 	private matcher: Matcher;
 
@@ -41,12 +42,14 @@ export default class OrderBook {
 	 * @param options.enableEvents Enable event emission (default: true). Set false for max throughput.
 	 * @param options.idGenerator Custom ID generator function (default: per-book monotonic counter).
 	 * @param options.maxTapeLength Keep at most this many trades on the tape (default: unbounded).
+	 * @param options.clock Timestamp source in milliseconds (default: `Date.now`), e.g. simulated time in a backtest.
 	 */
 	constructor(options?: OrderBookOptions) {
 		const enableEvents = options?.enableEvents ?? true;
 		const maxTapeLength = options?.maxTapeLength ?? Number.POSITIVE_INFINITY;
 		assertTapeLength(maxTapeLength);
 		this.generateId = options?.idGenerator ?? createIdGenerator();
+		this.now = options?.clock ?? Date.now;
 		this.tape = new Denque<TransactionRecord>();
 		this.emitter = enableEvents ? new BookEmitter({ wildcard: true, delimiter: ":" }) : null;
 		this.events = enableEvents ? new EventQueue() : null;
@@ -91,7 +94,7 @@ export default class OrderBook {
 	 */
 	processOrder(qte: OrderQuote): { trades: TransactionRecord[]; orderInBook: Quote | null } {
 		assertOrder(qte);
-		const quote: Quote = { ...qte, time: getCurrentUnix(), orderId: this.generateId() };
+		const quote: Quote = { ...qte, time: this.now(), orderId: this.generateId() };
 		let result: { trades: TransactionRecord[]; orderInBook: Quote | null };
 		try {
 			result =
@@ -111,7 +114,7 @@ export default class OrderBook {
 		let quantityToTrade: number;
 		try {
 			const tree = side === "bid" ? this.bids : this.asks;
-			const now = getCurrentUnix();
+			const now = this.now();
 			quantityToTrade = this.matcher.matchLevel(
 				tree,
 				orderList,
@@ -132,7 +135,7 @@ export default class OrderBook {
 		assertMarketOrder(quote);
 		let trades: TransactionRecord[];
 		try {
-			trades = this.matcher.executeMarket(quote, getCurrentUnix());
+			trades = this.matcher.executeMarket(quote, this.now());
 		} catch (error) {
 			this.abort(error);
 		}
@@ -145,7 +148,7 @@ export default class OrderBook {
 		assertTimeInForce(timeInForce);
 		let result: { trades: TransactionRecord[]; orderInBook: Quote | null };
 		try {
-			result = this.matcher.executeLimit(quote, timeInForce, getCurrentUnix());
+			result = this.matcher.executeLimit(quote, timeInForce, this.now());
 		} catch (error) {
 			this.abort(error);
 		}
@@ -181,7 +184,7 @@ export default class OrderBook {
 		assertPrice(orderUpdate.price);
 		const tree = orderUpdate.side === "bid" ? this.bids : this.asks;
 		if (!tree.orderExists(orderId)) return;
-		tree.updateOrder({ ...orderUpdate, orderId, time: getCurrentUnix() });
+		tree.updateOrder({ ...orderUpdate, orderId, time: this.now() });
 		this.settle();
 	}
 

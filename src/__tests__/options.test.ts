@@ -61,3 +61,28 @@ describe("maxTapeLength", () => {
 		expect(() => new OrderBook({ maxTapeLength: Number.POSITIVE_INFINITY })).not.toThrow();
 	});
 });
+
+describe("clock", () => {
+	it("stamps orders, modifications and trades with the injected clock", () => {
+		let now = 1_000;
+		const book = new OrderBook({ enableEvents: false, clock: () => now });
+		const { orderInBook } = book.processOrder({ type: "limit", side: "ask", quantity: 2, price: 100 });
+		expect(orderInBook?.time).toBe(1_000);
+
+		now = 2_000;
+		book.modifyOrder("1", { type: "limit", side: "ask", quantity: 3, price: 100, orderId: "1", time: 0 });
+		expect(book.getOrder("1")?.time).toBe(2_000);
+
+		now = 3_000;
+		const { trades } = book.processOrder({ type: "market", side: "bid", quantity: 1 });
+		expect(trades[0]?.time).toBe(3_000);
+	});
+
+	it("defaults to Date.now", () => {
+		const before = Date.now();
+		const book = new OrderBook({ enableEvents: false });
+		const time = book.processOrder({ type: "limit", side: "ask", quantity: 1, price: 1 }).orderInBook?.time ?? 0;
+		expect(time).toBeGreaterThanOrEqual(before);
+		expect(time).toBeLessThanOrEqual(Date.now());
+	});
+});
