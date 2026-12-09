@@ -181,10 +181,10 @@ export default class OrderBook {
 	/** Modify an existing order's price/quantity. No-op if the order does not exist. */
 	modifyOrder(orderId: string, orderUpdate: Quote) {
 		assertSide(orderUpdate.side, "modifyOrder()");
-		assertQuantity(orderUpdate.quantity);
-		assertPrice(orderUpdate.price);
 		const tree = orderUpdate.side === "bid" ? this.bids : this.asks;
 		if (!tree.orderExists(orderId)) return;
+		assertQuantity(orderUpdate.quantity);
+		assertPrice(orderUpdate.price);
 		tree.updateOrder({ ...orderUpdate, orderId, time: this.now() });
 		this.settle();
 	}

@@ -129,6 +129,19 @@ describe("Input validation", () => {
 			expect(book.getOrder("1")?.quantity).toBe(5);
 		});
 
+		it("ignores invalid price and quantity when the order no longer exists", () => {
+			expect(() =>
+				book.modifyOrder("gone", {
+					type: "limit",
+					side: "bid",
+					quantity: 0,
+					price: Number.NaN,
+					orderId: "gone",
+					time: 0,
+				}),
+			).not.toThrow();
+		});
+
 		it("rejects an invalid side", () => {
 			expect(() => modify({ side: "x" })).toThrow('modifyOrder() given neither "bid" nor "ask"');
 		});
