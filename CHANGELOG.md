@@ -30,6 +30,7 @@
 - A throwing listener could leave the book half-updated (maker order removed, trade missing from the tape)
 - `NaN` prices were inserted into the price ladder and corrupted level order; `NaN` quantities were silently dropped
 - Invalid side or type consumed an ID before throwing
+- A fill where the two quantities differed only by float noise (`0.1 + 0.2` against `0.3`) traded more than the smaller of them
 
 ### Changed
 

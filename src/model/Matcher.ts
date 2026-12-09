@@ -56,9 +56,13 @@ export default class Matcher {
 				traded = remaining;
 				remaining = 0;
 				tree.reduceOrder(head, diff);
+			} else if (diff === 0) {
+				traded = Math.min(head.quantity, remaining);
+				remaining = 0;
+				tree.removeOrder(head);
 			} else {
 				traded = head.quantity;
-				remaining = diff === 0 ? 0 : roundFloat(remaining - traded);
+				remaining = roundFloat(remaining - traded);
 				tree.removeOrder(head);
 			}
 

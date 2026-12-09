@@ -470,3 +470,28 @@ describe("LimitOrderBook (decimals)", () => {
 		expect(orderBook.getSimpleAsks()[0].volume).toBe(2.30623);
 	});
 });
+
+describe("Float rounding at an exact fill", () => {
+	const fill = (maker: number, taker: number) => {
+		const book = new OrderBook({ enableEvents: false });
+		book.processOrder({ type: "limit", side: "ask", quantity: maker, price: 1 });
+		const { trades } = book.processOrder({ type: "limit", side: "bid", quantity: taker, price: 1 });
+		return { traded: trades.map((t) => t.quantity), book };
+	};
+
+	it("never trades more than the taker asked for", () => {
+		const { traded, book } = fill(0.1 + 0.2, 0.3);
+		expect(traded).toEqual([0.3]);
+		expect(book.getOrderCount()).toBe(0);
+	});
+
+	it("never trades more than the maker had", () => {
+		const { traded, book } = fill(0.3, 0.1 + 0.2);
+		expect(traded).toEqual([0.3]);
+		expect(book.getOrderCount()).toBe(0);
+	});
+
+	it("does not overfill a sub-precision taker", () => {
+		expect(fill(2e-11, 1e-11).traded).toEqual([1e-11]);
+	});
+});
